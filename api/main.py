@@ -85,7 +85,7 @@ def scan_library(redo: bool = False) -> int:
 
 PUBLIC_KEYS = ("id", "status", "progress", "error", "title", "mode", "created", "duration", "note_count", "key",
                "tempo", "time_signature", "chords", "measures", "has_score", "score_pages", "stems", "piano_share",
-               "transcribed_from", "kind", "warning", "seconds_taken", "library")
+               "transcribed_from", "kind", "notes_rescued", "warning", "seconds_taken", "library", "rev")
 
 
 def public(job, with_detail=True):
@@ -182,7 +182,8 @@ def send(job_id, rel, media, filename=None):
     path = JOBS / job_id / rel if job else None
     if not path or not path.is_file():
         return err("Not available.", 404)
-    headers = {"Cache-Control": "private, max-age=604800, immutable"}
+    # Results can be rewritten (deploy/ops.sh renotate): browsers re-check, cheaply, instead of trusting an old copy.
+    headers = {"Cache-Control": "private, no-cache"}
     if filename:
         safe = re.sub(r"[^A-Za-z0-9 ._()-]", "", f"{job['title']} - {filename}")
         return FileResponse(path, media_type=media, filename=safe, headers=headers)

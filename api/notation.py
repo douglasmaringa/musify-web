@@ -119,12 +119,13 @@ def _bar_profile(raw, n_lags=(2, 3, 4, 6, 8)):
     return ac, low
 
 
-def choose_meter(raw):
-    """(beats per bar, halve tempo?) from how often the low notes come round."""
+def choose_meter(raw, tempo: float):
+    """(beats per bar, halve tempo?) from how often the low notes come round. 4/4 unless triple time is clear."""
     ac, _ = _bar_profile(raw)
-    if ac[6] > 0.15 and ac[6] > max(ac[4], ac[8]) * 1.15 and ac[6] > ac[3] * 1.15:
-        return 3, True  # six tracked beats per bar: a 3/4 bar counted in eighths
-    if ac[3] > 0.15 and ac[3] > ac[4] * 1.15 and ac[3] >= ac[2]:
+    six = ac[6] > 0.15 and ac[6] > max(ac[4], ac[8]) * 1.15
+    if six and ac[6] > ac[3] * 1.15 and tempo / 2 >= 55:
+        return 3, True   # six tracked beats per bar at a quick tempo: a 3/4 bar that was counted in eighths
+    if six or (ac[3] > 0.2 and ac[3] > ac[4] * 1.3 and ac[6] >= ac[8]):
         return 3, False
     return 4, False
 
@@ -155,7 +156,7 @@ def quantize(note_events, beats: BeatMap):
     raw = place(beats)
     if not raw:
         return [], 4, 0.0, beats
-    num, halve = choose_meter(raw)
+    num, halve = choose_meter(raw, 60.0 / beats.med)
     if halve and len(beats.t) > 8:
         start = _phase(raw, 2)
         beats = BeatMap(beats.t[start::2])

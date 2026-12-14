@@ -70,7 +70,8 @@ export default function Home() {
   async function openLibrary(job) {
     if (opening) return;
     const mine = (projects || []).find((p) => p.jobId === job.id);
-    if (mine) { openProject(mine.id); return; }
+    if (mine && (mine.rev || 0) === (job.rev || 0)) { openProject(mine.id); return; }
+    if (mine) await deleteProject(mine.id);   // the server has a newer version of this song
     setOpening(job.id);
     try {
       const record = await buildRecord(job, job.title);
@@ -165,6 +166,7 @@ export default function Home() {
       chords: job.chords || [], measures: job.measures || [],
       stems: job.stems || [],
       scorePages: job.score_pages || null,
+      rev: job.rev || 0,
       kind: job.kind,
       transcribedFrom: job.transcribed_from, warning: job.warning,
       midi: midiBuf,     // ArrayBuffer — IndexedDB stores this natively

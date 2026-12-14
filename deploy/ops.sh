@@ -39,6 +39,7 @@ for f in sorted(glob.glob('/data/jobs/*/job.json')):
     echo "${2:-}" | grep -Eq '^[a-z0-9]{2,20}$' || { echo "Give part of a file name."; exit 2; }
     docker exec musify-worker-1 python /srv/api/diag.py "$2" 30 120
     ;;
+  renotate) docker exec musify-worker-1 python /srv/api/renotate.py "${2:-library}" ;;
   restart)  docker compose restart ;;
   stop)     docker compose stop ;;
   *) echo "Unknown action"; exit 2 ;;
