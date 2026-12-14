@@ -22,8 +22,8 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1
 RUN pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
 COPY api/requirements.txt ./
 RUN pip install -r requirements.txt
-# Fail the build here, not on the first upload, if the bundled ffmpeg cannot write MP3.
-RUN python -c "import imageio_ffmpeg,subprocess as s;e=imageio_ffmpeg.get_ffmpeg_exe();assert 'libmp3lame' in s.run([e,'-hide_banner','-encoders'],capture_output=True,text=True).stdout;print(e)" \
+# Fail the build here, not on the first upload, if the bundled ffmpeg cannot write MP3 or H.264.
+RUN python -c "import imageio_ffmpeg,subprocess as s;e=imageio_ffmpeg.get_ffmpeg_exe();o=s.run([e,'-hide_banner','-encoders'],capture_output=True,text=True).stdout;assert 'libmp3lame' in o and 'libx264' in o;print(e)" \
  && python -c "import demucs.apply, demucs.pretrained, piano_transcription_inference, librosa, music21, pretty_midi; print('imports ok')"
 COPY api ./api
 COPY --from=web /web/out ./web

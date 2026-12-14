@@ -6,7 +6,7 @@ const ScoreViewer = dynamic(() => import('./ScoreViewer'), { ssr: false });
 import FallingKeys from './FallingKeys';
 import ScorePages from './ScorePages';
 import { getPiano, midiToName } from '../lib/piano';
-import { audioUrl, getJob } from '../lib/api';
+import { audioUrl, getJob, videoUrl, BASE } from '../lib/api';
 
 function fmt(t) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60);
@@ -41,7 +41,49 @@ export default function ProjectView({ project, onBack }) {
   const [loop, setLoop] = useState(null);          // { a, b } in seconds, or { a } while waiting for the end
   const [hands, setHands] = useState({ left: true, right: true });
   const [labels, setLabels] = useState(false);
+  const [easy, setEasy] = useState(false);
+  const [metro, setMetro] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const metroRef = useRef({ on: false, ctx: null, last: -1 });
+  metroRef.current.on = metro;
+  const hasEasy = useMemo(() => (project.notes || []).some((n) => n.easy), [project.id]);
+  // Easy mode shows the melody and a simple bass: the same song, fewer notes.
+  const shown = useMemo(() => (easy ? project.notes.filter((n) => n.easy) : project.notes), [easy, project.id]);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const keyRange = useMemo(() => {
+    const ns = project.notes || [];
+    if (!ns.length) return null;
+    let lo = 127, hi = 0;
+    for (const n of ns) { if (n.midi < lo) lo = n.midi; if (n.midi > hi) hi = n.midi; }
+    lo = Math.max(21, Math.floor((lo - 1) / 12) * 12); hi = Math.min(108, Math.ceil((hi + 2) / 12) * 12 - 1);
+    while (hi - lo < 35 && (lo > 24 || hi < 107)) { if (lo > 24) lo -= 12; else hi = Math.min(108, hi + 12); }
+    return [lo, hi];
+  }, [project.id]);
+
+  function click(strong) {
+    const m = metroRef.current;
+    try {
+      if (!m.ctx) m.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = m.ctx.createOscillator(), g = m.ctx.createGain();
+      o.frequency.value = strong ? 1600 : 1050;
+      g.gain.setValueAtTime(strong ? 0.35 : 0.22, m.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, m.ctx.currentTime + 0.06);
+      o.connect(g).connect(m.ctx.destination);
+      o.start(); o.stop(m.ctx.currentTime + 0.07);
+    } catch {}
+  }
+
+  async function share() {
+    const url = `${window.location.origin}${BASE}/?song=${jobId}`;
+    try { await navigator.clipboard.writeText(url); } catch { window.prompt('Copy this link', url); }
+    setCopied(true); setTimeout(() => setCopied(false), 1800);
+  }
+
   const stageRef = useRef(null);
+  const videoRef = useRef(null);
+  const [showVideo, setShowVideo] = useState(true);
+  const hasVideo = !!project.hasVideo && !!serverAudio;
   const loopRef = useRef(null);
   loopRef.current = loop;
   const openView = (id) => { setVisited((v) => (v[id] ? v : { ...v, [id]: true })); setView(id); };
@@ -58,6 +100,16 @@ export default function ProjectView({ project, onBack }) {
   const playingRef = useRef(false);
   sourceRef.current = source;
   playingRef.current = playing;
+
+  const beats = project.beats || [];
+  // which beats start a bar, for the stronger click
+  const downbeats = useMemo(() => {
+    const set = new Set();
+    const ms = project.measures || [];
+    let j = 0;
+    for (const m of ms) { while (j < beats.length - 1 && beats[j] < m - 0.05) j++; if (Math.abs(beats[j] - m) < 0.08) set.add(j); }
+    return set;
+  }, [project.id]);
 
   const sources = useMemo(() => {
     const list = serverAudio ? SOURCE_ORDER.filter((x) => x === 'original' || stems.includes(x)) : [];
@@ -117,9 +169,9 @@ export default function ProjectView({ project, onBack }) {
     } finally {
       setLoadingInstrument(false);
     }
-    if (!scheduledRef.current && notes?.length) {
+    if (!scheduledRef.current && shownRef.current?.length) {
       Tone.Transport.cancel();
-      notes.forEach((n) => {
+      shownRef.current.forEach((n) => {
         Tone.Transport.schedule((time) => {
           samplerRef.current?.triggerAttackRelease(
             midiToName(n.midi), Math.max(0.05, n.duration), time, n.velocity || 0.7,
@@ -157,6 +209,7 @@ export default function ProjectView({ project, onBack }) {
 
   async function pause() {
     cancelAnimationFrame(rafRef.current);
+    videoRef.current?.pause();
     if (isSynth()) {
       const Tone = await import('tone');
       Tone.Transport.pause();
@@ -178,6 +231,7 @@ export default function ProjectView({ project, onBack }) {
     } else if (audioRef.current) {
       try { audioRef.current.currentTime = clamped; } catch {}
     }
+    if (videoRef.current) { try { videoRef.current.currentTime = clamped; } catch {} }
     push(clamped);
   }
 
@@ -193,6 +247,7 @@ export default function ProjectView({ project, onBack }) {
       samplerRef.current?.releaseAll();
     } catch {}
     audioRef.current?.pause();
+    if (videoRef.current) { videoRef.current.pause(); try { videoRef.current.currentTime = 0; } catch {} }
     setPlaying(false);
     push(0);
     if (audioRef.current) { try { audioRef.current.currentTime = 0; } catch {} }
@@ -210,6 +265,20 @@ export default function ProjectView({ project, onBack }) {
         lastPushRef.current = t;
         setCurrentTime(t);
       }
+      const v = videoRef.current;
+      if (v) {   // the picture follows the sound: nudged back only when it drifts
+        if (Math.abs(v.currentTime - t) > 0.25) { try { v.currentTime = t; } catch {} }
+        if (v.paused) v.play().catch(() => {});
+      }
+      const mt = metroRef.current;
+      if (mt.on && beats.length) {
+        let lo = 0, hi = beats.length - 1, bi = -1;
+        while (lo <= hi) { const mid = (lo + hi) >> 1; if (beats[mid] <= t + 0.02) { bi = mid; lo = mid + 1; } else hi = mid - 1; }
+        if (bi !== mt.last) {
+          if (bi >= 0 && bi === mt.last + 1 && t - beats[bi] < 0.15) click(downbeats.has(bi));
+          mt.last = bi;
+        }
+      }
       const lp = loopRef.current;
       if (lp && lp.b != null && t >= lp.b) { seek(lp.a); }
       if (isSynth() && duration && t >= duration) { finish(); return; }
@@ -218,10 +287,17 @@ export default function ProjectView({ project, onBack }) {
     rafRef.current = requestAnimationFrame(loop);
   }
 
+  // Switching easy mode changes what the synth piano plays: it is scheduled again on the next play.
+  useEffect(() => {
+    scheduledRef.current = false;
+    if (sourceRef.current === 'synth' && playingRef.current) { pause().then(() => play()); }
+  }, [easy]);
+
   // Slower or faster without changing the pitch (the browser does the time-stretching).
   useEffect(() => {
     const a = audioRef.current;
     if (a) { a.preservesPitch = true; a.playbackRate = speed; }
+    if (videoRef.current) videoRef.current.playbackRate = source === 'synth' ? 1 : speed;
   }, [speed, source, serverAudio]);
 
   function markLoop() {
@@ -295,6 +371,7 @@ export default function ProjectView({ project, onBack }) {
     const t = timeFromPointer(e);
     timeRef.current = t;
     setCurrentTime(t);
+    if (videoRef.current) { try { videoRef.current.currentTime = t; } catch {} }
   }
 
   async function onScrubEnd(e) {
@@ -350,11 +427,17 @@ export default function ProjectView({ project, onBack }) {
         <div className="min-w-0">
           <h2 className="font-display text-3xl break-words">{name}</h2>
           <p className="text-muted text-sm font-mono mt-1">
-            {notes.length} notes · {fmt(duration)}
+            {easy ? `${shown.length} of ${notes.length}` : notes.length} notes · {fmt(duration)}
             {keyName ? ` · ${keyName}` : ''}{tempo ? ` · ${tempo} BPM` : ''}{timeSig ? ` · ${timeSig}` : ''}
           </p>
         </div>
         <div className="relative">
+          {serverAudio && jobId && (
+            <button onClick={share}
+              className="press inline-flex items-center gap-2 rounded-full border border-edge text-cream px-4 py-2.5 hover:border-amber/50 text-sm mr-2">
+              {copied ? 'Link copied' : 'Share'}
+            </button>
+          )}
           <button onClick={() => setShowDownloads((v) => !v)}
             className="inline-flex items-center gap-2 rounded-full border border-edge text-cream px-4 py-2.5 hover:border-amber/50 transition-colors text-sm">
             <DownloadIcon /> Downloads
@@ -447,6 +530,12 @@ export default function ProjectView({ project, onBack }) {
             className="press rounded-full border border-edge bg-panel text-cream text-xs font-mono px-2.5 py-1.5 disabled:opacity-40">
             {[0.5, 0.75, 1, 1.25, 1.5].map((x) => <option key={x} value={x}>{x}×</option>)}
           </select>
+          {beats.length > 0 && (
+            <button onClick={() => { metroRef.current.last = -1; setMetro((v) => !v); }} title="Metronome: a click on the song's own beat"
+              className={`press rounded-full border text-xs font-mono px-3 py-1.5 ${metro ? 'bg-amber text-white border-amber' : 'border-edge text-muted hover:text-cream'}`}>
+              Click
+            </button>
+          )}
           <button onClick={markLoop} title="Loop a section: tap at the start, tap again at the end, tap a third time to clear"
             className={`press rounded-full border text-xs font-mono px-3 py-1.5 ${loop ? 'bg-amber text-white border-amber' : 'border-edge text-muted hover:text-cream'}`}>
             {!loop ? 'Loop' : loop.b == null ? 'Set end' : 'Loop on'}
@@ -454,7 +543,22 @@ export default function ProjectView({ project, onBack }) {
         </div>
       </div>
 
-      <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel border border-edge w-fit max-w-full overflow-x-auto">
+      {hasVideo && (
+        <div className="mb-5">
+          <div className={`relative rounded-2xl overflow-hidden bg-stage shadow-card ${showVideo ? '' : 'hidden'}`}>
+            <video ref={videoRef} src={videoUrl(jobId)} muted playsInline preload="metadata"
+              onClick={() => (playing ? pause() : play())}
+              className="block w-full max-h-[46vh] object-contain cursor-pointer" />
+          </div>
+          <button onClick={() => setShowVideo((v) => !v)}
+            className="press mt-2 rounded-full border border-edge text-xs font-mono px-3 py-1.5 text-muted hover:text-cream">
+            {showVideo ? 'Hide video' : 'Show video'}
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+      <div className="flex gap-1 p-1 rounded-full bg-panel border border-edge w-fit max-w-full overflow-x-auto">
         {[['keys', 'Falling keys'], ['roll', 'Piano roll'], ['score', 'Sheet music'], ['chords', 'Chords & key']].map(([id, label]) => (
           <button key={id} onClick={() => openView(id)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap
@@ -464,10 +568,22 @@ export default function ProjectView({ project, onBack }) {
         ))}
       </div>
 
+      {hasEasy && (
+        <div className="flex p-1 rounded-full bg-panel border border-edge">
+          {[[false, 'Full'], [true, 'Easy']].map(([v, label]) => (
+            <button key={label} onClick={() => setEasy(v)} title={v ? 'Melody and a simple bass' : 'Every note that was played'}
+              className={`press px-4 py-2 rounded-full text-sm font-medium ${easy === v ? 'bg-cream text-white' : 'text-muted hover:text-cream'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      </div>
+
       {visited.keys && (
         <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'keys' ? 'view-in' : 'hidden'}`}>
           <div ref={stageRef} className="relative h-[62vh] min-h-[320px] max-h-[560px] w-full rounded-xl overflow-hidden bg-stage">
-            <FallingKeys notes={notes} timeRef={timeRef} playing={playing} hands={hands} labels={labels} />
+            <FallingKeys notes={shown} timeRef={timeRef} playing={playing} hands={hands} labels={labels} range={keyRange} />
             {nowChord && (
               <div className="absolute top-3 left-3 flex items-baseline gap-2 pointer-events-none select-none">
                 <span key={nowChord.name} className="chord-in font-display text-2xl sm:text-3xl text-white drop-shadow">{nowChord.name}</span>
@@ -498,7 +614,7 @@ export default function ProjectView({ project, onBack }) {
       {visited.roll && (
         <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'roll' ? 'view-in' : 'hidden'}`}>
           <div className="h-[340px] w-full rounded-xl overflow-hidden bg-stage">
-            <PianoRoll notes={notes} duration={duration} currentTime={view === 'roll' ? currentTime : -1} />
+            <PianoRoll notes={shown} duration={duration} currentTime={view === 'roll' ? currentTime : -1} />
           </div>
           <p className="text-center font-mono text-xs text-muted pt-3">low → high pitch, left → right time</p>
         </div>
@@ -507,7 +623,9 @@ export default function ProjectView({ project, onBack }) {
       {visited.score && (
         <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'score' ? 'view-in' : 'hidden'}`}>
           {musicxml && serverAudio && project.scorePages?.wide && !pagesGone ? (
-            <ScorePages jobId={jobId} pages={project.scorePages} title={name} measures={project.measures}
+            <ScorePages key={easy && project.easyPages?.wide ? 'easy' : 'full'} jobId={jobId}
+              pages={easy && project.easyPages?.wide ? project.easyPages : project.scorePages}
+              variant={easy && project.easyPages?.wide ? 'easy' : 'full'} title={easy ? name + ' (easy)' : name} measures={project.measures}
               currentTime={currentTime} follow={playing} active={view === 'score'} onMissing={() => setPagesGone(true)} />
           ) : musicxml ? <ScoreViewer xml={musicxml} title={name} measures={project.measures} currentTime={view === 'score' ? currentTime : 0} follow={playing && view === 'score'} /> : (
             <p className="text-muted text-sm p-6 font-mono">No notes were found, so there is no sheet music for this one.</p>
@@ -551,6 +669,7 @@ export default function ProjectView({ project, onBack }) {
           </div>
         </div>
       )}
+
     </section>
   );
 }

@@ -147,6 +147,7 @@ def quantize(note_events, beats: BeatMap):
             on = bm.to_beat(float(ev["onset_time"]))
             off = bm.to_beat(float(ev["offset_time"]))
             out.append({
+                "i": len(out),
                 "pitch": int(ev["midi_note"]), "start": _snap(on, grid),
                 "raw": max(grid, off - on), "vel": int(ev.get("velocity", 64) or 64),
                 "on": on, "off": max(off, on + 0.05),
@@ -196,6 +197,41 @@ def to_lines(evs):
             line.append((s, dur, pitches, int(np.mean([x["vel"] for x in g]))))
         lines[hand] = line
     return lines
+
+
+def easy_lines(evs, num: int):
+    """A playable reduction: the top note of the right hand as a melody on an eighth-note grid, and one low note
+    per half bar (per bar in 3/4) in the left. Returns (lines, indexes of the notes that were kept)."""
+    kept = []
+    top = {}
+    for e in evs:
+        if e["pitch"] < SPLIT:
+            continue
+        s = _snap(e["start"], 0.5)
+        cur = top.get(s)
+        if cur is None or e["pitch"] > cur["pitch"] or (e["pitch"] == cur["pitch"] and e["vel"] > cur["vel"]):
+            top[s] = e
+    rh = []
+    starts = sorted(top)
+    for i, s in enumerate(starts):
+        e = top[s]
+        gap = starts[i + 1] - s if i + 1 < len(starts) else 4.0
+        rh.append((s, _clean_dur(e["raw"], gap, 0.5), [e["pitch"]], e["vel"]))
+        kept.append(e["i"])
+    win = 2.0 if num == 4 else float(num)
+    low = {}
+    for e in evs:
+        if e["pitch"] >= SPLIT:
+            continue
+        w = math.floor(e["start"] / win) * win
+        cur = low.get(w)
+        if cur is None or e["pitch"] < cur["pitch"]:
+            low[w] = e
+    lh = []
+    for w in sorted(low):
+        lh.append((w, win if win <= 3 else 2.0, [low[w]["pitch"]], low[w]["vel"]))
+        kept.append(low[w]["i"])
+    return {"T": rh, "B": lh}, sorted(set(kept))
 
 
 # ------------------------------------------------------------------ chords
@@ -268,7 +304,7 @@ def detect_chords(evs, num: int, shift: float, beats: BeatMap, use_flats: bool):
 
 # ------------------------------------------------------------------- score
 
-def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | None):
+def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | None, bars_len: float | None = None):
     from music21 import chord as m21chord
     from music21 import clef, key, layout, metadata, meter
     from music21 import note as m21note
@@ -281,6 +317,8 @@ def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | Non
         for s, d, _, _ in line:
             total = max(total, s + d)
     total = max(num, math.ceil(total / num) * num)
+    if bars_len:  # the same number of bars as another version of this score, so bar numbers line up
+        total = max(total, bars_len)
 
     def spell(midi: int):
         p = m21pitch.Pitch(midi)
@@ -328,7 +366,9 @@ def analyze(note_events, audio: np.ndarray, sr: int, title: str | None = None):
     result = {
         "key": None, "tempo": int(round(tempo)), "time_signature": f"{num}/4",
         "chords": [], "measures": [], "musicxml": None,
+        "beats": [round(float(x), 3) for x in beats.t], "musicxml_easy": None, "easy": [],
     }
+    result["beats"] = [round(float(x), 3) for x in beats.t]
     if not evs:
         return result
 
@@ -346,4 +386,12 @@ def analyze(note_events, audio: np.ndarray, sr: int, title: str | None = None):
     from music21.musicxml.m21ToXml import GeneralObjectExporter
 
     result["musicxml"] = GeneralObjectExporter(score).parse().decode("utf-8")
+    try:
+        simple, kept = easy_lines(evs, num)
+        if simple["T"] or simple["B"]:
+            easy_score, _ = build_score(simple, num, tempo, sharps, (title or "Piano transcription") + " (easy)", total)
+            result["musicxml_easy"] = GeneralObjectExporter(easy_score).parse().decode("utf-8")
+            result["easy"] = kept
+    except Exception as e:  # the full score stands on its own
+        print(f"easy arrangement failed: {e!r}", flush=True)
     return result

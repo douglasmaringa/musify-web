@@ -19,7 +19,8 @@ function barAt(measures, t) {
  * props: jobId, pages {wide, narrow}, title, measures[], currentTime, follow, active (is this view on screen),
  *        onMissing() when the server no longer has the pages
  */
-export default function ScorePages({ jobId, pages, title, measures, currentTime, follow, active, onMissing }) {
+export default function ScorePages({ jobId, pages, variant, title, measures, currentTime, follow, active, onMissing }) {
+  const prefix = variant === 'easy' ? 'easy-' : '';
   const hostRef = useRef(null);
   const scrollRef = useRef(null);
   const barsRef = useRef([]);
@@ -37,7 +38,7 @@ export default function ScorePages({ jobId, pages, title, measures, currentTime,
     if (!layout) return;
     let off = false;
     setReady(false);
-    getScorePages(jobId, layout, pages[layout])
+    getScorePages(jobId, prefix + layout, pages[layout])
       .then((svgs) => {
         if (off || !hostRef.current) return;
         hostRef.current.innerHTML = svgs.map((s) => `<div class="score-page">${s}</div>`).join('');
@@ -47,7 +48,7 @@ export default function ScorePages({ jobId, pages, title, measures, currentTime,
       })
       .catch(() => { if (!off && onMissing) onMissing(); });
     return () => { off = true; };
-  }, [jobId, layout]);
+  }, [jobId, layout, prefix, pages]);
 
   // colour the bar being played and keep it in view
   useEffect(() => {
@@ -73,7 +74,7 @@ export default function ScorePages({ jobId, pages, title, measures, currentTime,
 
   async function print() {
     let svgs;
-    try { svgs = await getScorePages(jobId, 'wide', pages.wide); } catch { return; }
+    try { svgs = await getScorePages(jobId, prefix + 'wide', pages.wide); } catch { return; }
     const w = window.open('', '_blank');
     if (!w) return;
     const safe = String(title || 'Score').replace(/[<>&]/g, '');

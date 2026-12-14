@@ -67,6 +67,18 @@ export default function Home() {
     return () => { off = true; clearTimeout(timer); };
   }, []);
 
+  // A shared link (?song=<id>) opens that song straight away.
+  useEffect(() => {
+    if (projects === null) return;
+    const id = new URLSearchParams(window.location.search).get('song');
+    if (!id || !/^[0-9a-f]{32}$/.test(id) || window.__musifyOpened === id) return;
+    window.__musifyOpened = id;
+    getJob(id).then((job) => {
+      if (job && job.status === 'done') openLibrary(job);
+      else setErrorMsg('That shared song is no longer on the server.');
+    }).catch(() => {});
+  }, [projects === null]);
+
   async function openLibrary(job) {
     if (opening) return;
     const mine = (projects || []).find((p) => p.jobId === job.id);
@@ -167,6 +179,9 @@ export default function Home() {
       stems: job.stems || [],
       scorePages: job.score_pages || null,
       rev: job.rev || 0,
+      hasVideo: !!job.has_video,
+      beats: job.beats || [],
+      easyPages: job.easy_pages || null,
       kind: job.kind,
       transcribedFrom: job.transcribed_from, warning: job.warning,
       midi: midiBuf,     // ArrayBuffer — IndexedDB stores this natively

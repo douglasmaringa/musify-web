@@ -43,7 +43,7 @@ def jobs_now() -> list[dict]:
     return _list_cache["jobs"]
 
 
-def scan_library(redo: bool = False) -> int:
+def scan_library(redo: bool = False, only: str = "") -> int:
     """Queues every file in the library folder that has no finished job yet; forgets files that were removed.
     With `redo`, every song is processed again and its earlier result is let go."""
     with lock:
@@ -61,7 +61,7 @@ def scan_library(redo: bool = False) -> int:
         added = 0
         for name, path in present.items():
             job = store.load(known.get(name, ""))
-            if job and job["status"] != "error" and not redo:
+            if job and job["status"] != "error" and not (redo and only.lower() in name.lower()):
                 continue
             if job:
                 job["library"] = False
@@ -84,12 +84,13 @@ def scan_library(redo: bool = False) -> int:
 
 
 PUBLIC_KEYS = ("id", "status", "progress", "error", "title", "mode", "created", "duration", "note_count", "key",
-               "tempo", "time_signature", "chords", "measures", "has_score", "score_pages", "stems", "piano_share",
+               "tempo", "time_signature", "chords", "measures", "beats", "has_score", "score_pages", "easy_pages", "easy_count",
+               "stems", "has_video", "piano_share",
                "transcribed_from", "kind", "notes_rescued", "warning", "seconds_taken", "library", "rev")
 
 
 def public(job, with_detail=True):
-    out = {k: job.get(k) for k in PUBLIC_KEYS if with_detail or k not in ("chords", "measures")}
+    out = {k: job.get(k) for k in PUBLIC_KEYS if with_detail or k not in ("chords", "measures", "beats")}
     out["ahead"] = 0
     if job["status"] == "queued":
         out["ahead"] = sum(1 for j in jobs_now() if j["status"] not in store.FINAL and j["created"] < job["created"]) + 1
@@ -123,12 +124,12 @@ def library():
 
 
 @api.post("/library/rescan")
-def library_rescan(request: Request, redo: int = 0):
+def library_rescan(request: Request, redo: int = 0, only: str = ""):
     # Only from the server itself (deploy/ops.sh): never through the web server.
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1") or request.headers.get("x-forwarded-for"):
         return err("Not available.", 404)
-    return {"queued": scan_library(bool(redo))}
+    return {"queued": scan_library(bool(redo), only[:40])}
 
 
 @api.post("/jobs")
@@ -205,12 +206,21 @@ def get_xml(job_id: str, download: int = 0):
     return send(job_id, "score.musicxml", "application/vnd.recordare.musicxml+xml", "score.musicxml" if download else None)
 
 
+@api.get("/jobs/{job_id}/video")
+def get_video(job_id: str):
+    return send(job_id, "video.mp4", "video/mp4")
+
+
 @api.get("/jobs/{job_id}/score/{layout}/{page}")
 def get_score_page(job_id: str, layout: str, page: str):
     n = page.removesuffix(".svg")
-    if layout not in ("wide", "narrow") or not n.isdigit():
+    kind, _, width = layout.partition("-")   # "wide", "narrow", "easy-wide", "easy-narrow"
+    if not width:
+        kind, width = "full", kind
+    if kind not in ("full", "easy") or width not in ("wide", "narrow") or not n.isdigit():
         return err("Not available.", 404)
-    return send(job_id, f"score/{layout}/{int(n)}.svg", "image/svg+xml")
+    folder = "score" if kind == "full" else "score_easy"
+    return send(job_id, f"{folder}/{width}/{int(n)}.svg", "image/svg+xml")
 
 
 @api.get("/jobs/{job_id}/audio/{name}")

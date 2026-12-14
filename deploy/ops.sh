@@ -19,14 +19,9 @@ case "${1:-status}" in
     docker exec musify-musify-1 python -c "import os,urllib.request;print(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000'+os.environ['MUSIFY_BASE']+'/api/library/rescan',method='POST'),timeout=60).read().decode())"
     ;;
   redo)
-    # Process every library song again (after the pipeline has changed).
-    docker exec musify-musify-1 python -c "import os,urllib.request;print(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000'+os.environ['MUSIFY_BASE']+'/api/library/rescan?redo=1',method='POST'),timeout=60).read().decode())"
-    ;;
-  jobs)
-    docker exec musify-musify-1 python -c "
-import json,glob
-for f in sorted(glob.glob('/data/jobs/*/job.json')):
-    j=json.load(open(f)); print({k:j.get(k) for k in ('title','status','progress','error','library','duration','note_count','key','tempo','time_signature','piano_share','kind','notes_rescued','stems','warning','seconds_taken')}, [c['name'] for c in (j.get('chords') or [])[:10]])"
+    # Process library songs again (after the pipeline has changed): all of them, or "redo teddy" for one.
+    echo "${2:-}" | grep -Eq '^[a-z0-9]{0,20}$' || { echo "Give part of a file name, or nothing."; exit 2; }
+    docker exec -e ONLY="${2:-}" musify-musify-1 python -c "import os,urllib.request;print(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000'+os.environ['MUSIFY_BASE']+'/api/library/rescan?redo=1&only='+os.environ['ONLY'],method='POST'),timeout=60).read().decode())"
     ;;
   bench)
     # Times the models with the processing paused, so the numbers are clean. Processing resumes afterwards.

@@ -15,8 +15,9 @@ import notation
 
 SR = 44100
 MAX_SECONDS = 12 * 60
-# Below this share of the mix's energy the "piano" stem is only bleed from other instruments.
-PIANO_FLOOR = 0.004
+# In a band recording, a piano signal with less than this share of the energy is mostly bleed from other
+# instruments: the app says so, notes are not pulled in from the other tracks, and stray notes are filtered harder.
+PIANO_FLOOR = 0.05
 # Drums plus bass under this share of the energy: there is no rhythm section.
 BAND_FLOOR = 0.03
 # Vocals under this share: nobody is singing.
@@ -61,6 +62,31 @@ def decode(path: Path) -> np.ndarray:
     if wav.size < SR:  # under half a second of stereo
         raise JobError("This file has no audio track, or it is too short.")
     return wav[: wav.size // 2 * 2].reshape(-1, 2).T.copy()
+
+
+def has_video(path: Path) -> bool:
+    """True when the file carries moving pictures (a cover image inside an MP3 does not count)."""
+    try:
+        err = subprocess.run([ffmpeg_bin(), "-nostdin", "-hide_banner", "-i", str(path)],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE).stderr.decode("utf-8", "replace")
+    except Exception:
+        return False
+    for line in err.splitlines():
+        if "Video:" in line and "attached pic" not in line and not any(c in line for c in ("mjpeg", "png", "bmp")):
+            return True
+    return False
+
+
+def write_video(path: Path, out: Path) -> bool:
+    """A small, silent copy for the web: 720p at most, H.264, ready to stream. The sound comes from the tracks."""
+    try:
+        _run([ffmpeg_bin(), "-nostdin", "-v", "error", "-y", "-i", str(path), "-t", str(MAX_SECONDS + 5),
+              "-map", "0:v:0", "-an", "-vf", "scale=-2:'min(720,ih)',fps=30,format=yuv420p",
+              "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-movflags", "+faststart", str(out)])
+        return out.exists() and out.stat().st_size > 10_000
+    except Exception as e:
+        print(f"video copy failed: {e!r}", flush=True)
+        return False
 
 
 def write_mp3(wav: np.ndarray, path: Path, bitrate="192k"):
@@ -112,6 +138,32 @@ def merge_notes(primary, extra, accept=None):
     return out, added
 
 
+def write_notation(job_dir: Path, notes, analysis) -> dict:
+    """Writes everything that depends on the notation (scores, pages, notes with their easy-mode flag) and returns
+    the fields that go into the job. Used after processing, and again whenever the notation code changes."""
+    import engrave
+
+    out = {"key": analysis["key"], "tempo": analysis["tempo"], "time_signature": analysis["time_signature"],
+           "chords": analysis["chords"], "measures": analysis["measures"], "beats": analysis["beats"],
+           "has_score": bool(analysis["musicxml"]), "score_pages": {}, "easy_pages": {},
+           "easy_count": len(analysis["easy"])}
+    for key, name, field in (("musicxml", "score", "score_pages"), ("musicxml_easy", "score_easy", "easy_pages")):
+        if not analysis.get(key):
+            continue
+        (job_dir / f"{name}.musicxml").write_text(analysis[key], encoding="utf-8")
+        try:  # the pages the app shows; without them it falls back to drawing the MusicXML itself
+            out[field] = engrave.engrave(analysis[key], job_dir / name)
+        except Exception as e:
+            print(f"engraving {name} failed: {e!r}", flush=True)
+    easy = set(analysis["easy"])
+    front = [{"midi": n["midi_note"], "time": round(n["onset_time"], 3),
+              "duration": round(n["offset_time"] - n["onset_time"], 3),
+              "velocity": round(n["velocity"] / 127.0, 3), **({"easy": 1} if i in easy else {})}
+             for i, n in enumerate(notes)]
+    (job_dir / "notes.json").write_text(json.dumps(front), encoding="utf-8")
+    return out
+
+
 def write_midi(notes, pedals, tempo: float, path: Path):
     import pretty_midi
 
@@ -139,6 +191,9 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
     if seconds > MAX_SECONDS:
         raise JobError(f"This file is longer than {MAX_SECONDS // 60} minutes. Please upload a shorter one.")
     write_mp3(wav, job_dir / "original.mp3")
+    # The picture is converted in the background while the audio work goes on.
+    video_pool = ThreadPoolExecutor(max_workers=1)
+    video_job = video_pool.submit(write_video, source, job_dir / "video.mp4") if has_video(source) else None
 
     stems_dir = job_dir / "stems"
     stems_written, piano_share, source_used, kind = [], None, "original", "solo piano"
@@ -186,9 +241,15 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
     else:
         raw_notes, pedals, frames = models.transcribe(to_mono16k(piano_wav), lambda p: report("transcribing", p / 2),
                                                       want_frames=True)
-        wide_notes, _ = models.transcribe(to_mono16k(wide_wav), lambda p: report("transcribing", 0.5 + p / 2))
+        wide_notes = []
+        if not (kind == "band" and piano_share is not None and piano_share < PIANO_FLOOR):
+            wide_notes, _ = models.transcribe(to_mono16k(wide_wav), lambda p: report("transcribing", 0.5 + p / 2))
         accept = None
-        if kind == "band":
+        weak = kind == "band" and piano_share is not None and piano_share < PIANO_FLOOR
+        if weak:
+            raw_notes = [n for n in raw_notes if int(n.get("velocity", 0) or 0) >= 30]
+            source_used = "isolated piano"
+        elif kind == "band":
             # Other instruments are playing: a note from the wider signal counts only where the piano signal shows at
             # least a trace of that key around that moment (the model's own threshold for "sounding" is 0.1).
             def accept(n, frames=frames):
@@ -205,33 +266,22 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
     report("analyzing", 0.8)
 
     write_midi(notes, pedals, analysis["tempo"], job_dir / "piano.mid")
-    score_pages = {}
-    if analysis["musicxml"]:
-        (job_dir / "score.musicxml").write_text(analysis["musicxml"], encoding="utf-8")
-        try:  # the pages the app shows; without them it falls back to drawing the MusicXML itself
-            import engrave
+    summary = write_notation(job_dir, notes, analysis)
 
-            score_pages = engrave.engrave(analysis["musicxml"], job_dir / "score")
-        except Exception as e:
-            print(f"engraving failed: {e!r}", flush=True)
-    front = [{"midi": n["midi_note"], "time": round(n["onset_time"], 3),
-              "duration": round(n["offset_time"] - n["onset_time"], 3),
-              "velocity": round(n["velocity"] / 127.0, 3)} for n in notes]
-    (job_dir / "notes.json").write_text(json.dumps(front), encoding="utf-8")
+    video_ok = bool(video_job and video_job.result())
+    video_pool.shutdown(wait=False)
 
     warning = None
     if kind == "band" and piano_share is not None and piano_share < PIANO_FLOOR:
-        warning = "Very little piano was found in this recording, so the notes below may be other instruments bleeding through."
+        warning = "Very little piano was found in this recording. The notes shown are likely other instruments, such as guitar, bleeding into the piano track."
     elif not notes:
         warning = "No piano notes were detected."
 
     return {
         "duration": round(seconds, 2),
         "note_count": len(notes),
-        "key": analysis["key"], "tempo": analysis["tempo"], "time_signature": analysis["time_signature"],
-        "chords": analysis["chords"], "measures": analysis["measures"],
-        "has_score": bool(analysis["musicxml"]), "score_pages": score_pages,
-        "stems": stems_written,
+        **summary,
+        "stems": stems_written, "has_video": video_ok,
         "piano_share": None if piano_share is None else round(piano_share, 4),
         "transcribed_from": source_used, "kind": kind, "notes_rescued": rescued,
         "warning": warning,

@@ -11,7 +11,17 @@ const WHITE = new Set([0, 2, 4, 5, 7, 9, 11]);
 const isWhite = (m) => WHITE.has(((m % 12) + 12) % 12);
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-function buildKeyMap(width) {
+// The part of the keyboard a song uses, widened to whole octaves (at least three), so keys are as big as possible.
+function rangeFor(notes) {
+  if (!notes || !notes.length) return [MIN_MIDI, MAX_MIDI];
+  let lo = 127, hi = 0;
+  for (const n of notes) { if (n.midi < lo) lo = n.midi; if (n.midi > hi) hi = n.midi; }
+  lo = Math.floor((lo - 1) / 12) * 12; hi = Math.ceil((hi + 2) / 12) * 12 - 1;
+  while (hi - lo < 35) { if (lo > 24) lo -= 12; if (hi - lo < 35 && hi < 107) hi += 12; if (lo <= 24 && hi >= 107) break; }
+  return [Math.max(MIN_MIDI, lo), Math.min(MAX_MIDI, hi)];
+}
+
+function buildKeyMap(width, MIN_MIDI, MAX_MIDI) {
   const whites = [];
   for (let m = MIN_MIDI; m <= MAX_MIDI; m++) if (isWhite(m)) whites.push(m);
   const ww = width / whites.length;
@@ -26,7 +36,7 @@ function buildKeyMap(width) {
       if (b) map.set(m, { x: b.x + ww * 0.66, w: ww * 0.62, white: false });
     }
   }
-  return { map, ww };
+  return { map, ww, lo: MIN_MIDI, hi: MAX_MIDI };
 }
 
 // first index whose time >= t
@@ -64,7 +74,7 @@ function roundRect(ctx, x, y, w, h, r) {
  *   hands    { left, right } which hands to show (default both)
  *   labels   bool: write the note name on each falling note
  */
-export default function FallingKeys({ notes, timeRef, playing, hands, labels }) {
+export default function FallingKeys({ notes, timeRef, playing, hands, labels, range }) {
   const canvasRef = useRef(null);
   const rafRef = useRef(0);
   const kbRef = useRef(null);      // offscreen prerendered keyboard
@@ -82,6 +92,8 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels }) 
     const ctx = canvas.getContext('2d', { alpha: false });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+    const [lo0, hi0] = range || rangeFor(notes);
+    sizeRef.current = { w: 0, h: 0 };   // a new song or range: lay the keyboard out again
     const maxDur = notes && notes.length
       ? notes.reduce((m, n) => (n.duration > m ? n.duration : m), 0)
       : 1;
@@ -129,7 +141,7 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels }) 
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       sizeRef.current = { w, h };
-      keyMapRef.current = buildKeyMap(w);
+      keyMapRef.current = buildKeyMap(w, lo0, hi0);
       prerenderKeyboard(w, h);
       lastTRef.current = -1; // force redraw
       return true;
@@ -150,7 +162,7 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels }) 
       // faint octave guides behind the notes
       ctx.strokeStyle = 'rgba(255,255,255,0.05)';
       ctx.lineWidth = 1;
-      for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      for (let m = lo0; m <= hi0; m++) {
         if (m % 12 !== 0) continue;
         const k = map.get(m);
         if (!k) continue;
@@ -289,7 +301,7 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels }) 
     lastTRef.current = -1;   // force a first draw for this note set
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [notes, timeRef]);
+  }, [notes, timeRef, range?.[0], range?.[1]]);
 
   // a changed option shows at once, even while paused
   useEffect(() => { lastTRef.current = -1; }, [hands?.left, hands?.right, labels]);
