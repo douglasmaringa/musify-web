@@ -164,6 +164,8 @@ export default function Home() {
       keyName: job.key, tempo: job.tempo, timeSig: job.time_signature,
       chords: job.chords || [], measures: job.measures || [],
       stems: job.stems || [],
+      scorePages: job.score_pages || null,
+      kind: job.kind,
       transcribedFrom: job.transcribed_from, warning: job.warning,
       midi: midiBuf,     // ArrayBuffer — IndexedDB stores this natively
       musicxml,          // string

@@ -93,13 +93,13 @@ class BeatMap:
 
 # --------------------------------------------------------------- quantize
 
-def _snap(x: float) -> float:
-    return round(x / GRID) * GRID
+def _snap(x: float, grid: float = GRID) -> float:
+    return round(x / grid) * grid
 
 
-def _clean_dur(d: float, gap: float) -> float:
+def _clean_dur(d: float, gap: float, grid: float = GRID) -> float:
     """The tidy note length nearest to d that still fits before the next note."""
-    fits = [c for c in CLEAN_DURS if c <= gap + 1e-9] or [GRID]
+    fits = [c for c in CLEAN_DURS if grid - 1e-9 <= c <= gap + 1e-9] or [grid]
     return min(fits, key=lambda c: abs(c - d))
 
 
@@ -140,14 +140,14 @@ def _phase(raw, num):
 
 def quantize(note_events, beats: BeatMap):
     """Events -> (notes in beats, beats per bar, shift in beats, beat map used)."""
-    def place(bm):
+    def place(bm, grid=GRID):
         out = []
         for ev in note_events:
             on = bm.to_beat(float(ev["onset_time"]))
             off = bm.to_beat(float(ev["offset_time"]))
             out.append({
-                "pitch": int(ev["midi_note"]), "start": _snap(on),
-                "raw": max(GRID, off - on), "vel": int(ev.get("velocity", 64) or 64),
+                "pitch": int(ev["midi_note"]), "start": _snap(on, grid),
+                "raw": max(grid, off - on), "vel": int(ev.get("velocity", 64) or 64),
                 "on": on, "off": max(off, on + 0.05),
             })
         return out
@@ -160,6 +160,13 @@ def quantize(note_events, beats: BeatMap):
         start = _phase(raw, 2)
         beats = BeatMap(beats.t[start::2])
         raw = place(beats)
+    # Few notes truly fall between eighths: then those that do are timing wobble, and an eighth-note grid reads cleaner.
+    off_grid = sum(1 for e in raw if int(round(e["start"] / GRID)) % 2 == 1) / len(raw)
+    grid = 0.5 if off_grid < 0.2 else GRID
+    if grid != GRID:
+        raw = place(beats, grid)
+    for e in raw:
+        e["grid"] = grid
     phase = _phase(raw, num)
     first = min(e["start"] for e in raw)
     shift = phase + math.floor((first - phase) / num) * num
@@ -181,7 +188,7 @@ def to_lines(evs):
             g = groups[s]
             longest = max(x["raw"] for x in g)
             gap = starts[i + 1] - s if i + 1 < len(starts) else 4.0
-            dur = _clean_dur(longest, gap)
+            dur = _clean_dur(longest, gap, g[0].get("grid", GRID))
             # Loudest notes win when a chord is too thick to read.
             keep = sorted(g, key=lambda x: -x["vel"])[:MAX_CHORD]
             pitches = sorted({x["pitch"] for x in keep})
@@ -262,7 +269,7 @@ def detect_chords(evs, num: int, shift: float, beats: BeatMap, use_flats: bool):
 
 def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | None):
     from music21 import chord as m21chord
-    from music21 import clef, instrument, key, layout, metadata, meter
+    from music21 import clef, key, layout, metadata, meter
     from music21 import note as m21note
     from music21 import pitch as m21pitch
     from music21 import stream
@@ -288,8 +295,8 @@ def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | Non
         part.insert(0, cl)
         part.insert(0, key.KeySignature(sharps))
         part.insert(0, meter.TimeSignature(f"{num}/4"))
+        part.partName = part.partAbbreviation = ""
         if hand == "T":
-            part.insert(0, instrument.Piano())
             part.insert(0, m21tempo.MetronomeMark(number=int(round(tempo_bpm))))
         for s, d, pitches, vel in lines.get(hand, []):
             ps = [spell(p) for p in pitches]
@@ -307,7 +314,7 @@ def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | Non
     score.metadata.composer = "Transcribed by Musify"
     for p in parts:
         score.insert(0, p)
-    score.insert(0, layout.StaffGroup(parts, name="Piano", abbreviation="Pno.", symbol="brace"))
+    score.insert(0, layout.StaffGroup(parts, symbol="brace"))
     return score, total
 
 

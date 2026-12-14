@@ -160,8 +160,15 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
     report("analyzing", 0.8)
 
     write_midi(notes, pedals, analysis["tempo"], job_dir / "piano.mid")
+    score_pages = {}
     if analysis["musicxml"]:
         (job_dir / "score.musicxml").write_text(analysis["musicxml"], encoding="utf-8")
+        try:  # the pages the app shows; without them it falls back to drawing the MusicXML itself
+            import engrave
+
+            score_pages = engrave.engrave(analysis["musicxml"], job_dir / "score")
+        except Exception as e:
+            print(f"engraving failed: {e!r}", flush=True)
     front = [{"midi": n["midi_note"], "time": round(n["onset_time"], 3),
               "duration": round(n["offset_time"] - n["onset_time"], 3),
               "velocity": round(n["velocity"] / 127.0, 3)} for n in notes]
@@ -178,7 +185,7 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
         "note_count": len(notes),
         "key": analysis["key"], "tempo": analysis["tempo"], "time_signature": analysis["time_signature"],
         "chords": analysis["chords"], "measures": analysis["measures"],
-        "has_score": bool(analysis["musicxml"]),
+        "has_score": bool(analysis["musicxml"]), "score_pages": score_pages,
         "stems": stems_written,
         "piano_share": None if piano_share is None else round(piano_share, 4),
         "transcribed_from": source_used, "kind": kind,

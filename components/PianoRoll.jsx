@@ -35,7 +35,7 @@ export default function PianoRoll({ notes, duration, currentTime }) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || currentTime < 0) return;   // not on screen: nothing to draw
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
     if (!cssW || !cssH) return;

@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PianoRoll from './PianoRoll';
-import ScoreViewer from './ScoreViewer';
+import dynamic from 'next/dynamic';
+const ScoreViewer = dynamic(() => import('./ScoreViewer'), { ssr: false });
 import FallingKeys from './FallingKeys';
+import ScorePages from './ScorePages';
 import { getPiano, midiToName } from '../lib/piano';
 import { audioUrl, getJob } from '../lib/api';
 
@@ -32,6 +34,10 @@ export default function ProjectView({ project, onBack }) {
   const [buffering, setBuffering] = useState(false);
   const [showDownloads, setShowDownloads] = useState(false);
   const [synthError, setSynthError] = useState(false);
+  // Views stay loaded once opened, so going back to one is instant.
+  const [visited, setVisited] = useState({ keys: true });
+  const [pagesGone, setPagesGone] = useState(false);
+  const openView = (id) => { setVisited((v) => (v[id] ? v : { ...v, [id]: true })); setView(id); };
 
   const rafRef = useRef(null);
   const barRef = useRef(null);
@@ -397,7 +403,7 @@ export default function ProjectView({ project, onBack }) {
 
       <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel/60 border border-edge w-fit max-w-full overflow-x-auto">
         {[['keys', 'Falling keys'], ['roll', 'Piano roll'], ['score', 'Sheet music'], ['chords', 'Chords & key']].map(([id, label]) => (
-          <button key={id} onClick={() => setView(id)}
+          <button key={id} onClick={() => openView(id)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap
               ${view === id ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
             {label}
@@ -405,8 +411,8 @@ export default function ProjectView({ project, onBack }) {
         ))}
       </div>
 
-      {view === 'keys' && (
-        <div className="rounded-2xl border border-edge bg-panel/40 p-3">
+      {visited.keys && (
+        <div className={`rounded-2xl border border-edge bg-panel/40 p-3 ${view === 'keys' ? '' : 'hidden'}`}>
           <div className="h-[62vh] min-h-[320px] max-h-[560px] w-full rounded-xl overflow-hidden bg-ink">
             <FallingKeys notes={notes} timeRef={timeRef} playing={playing} />
           </div>
@@ -419,18 +425,21 @@ export default function ProjectView({ project, onBack }) {
         </div>
       )}
 
-      {view === 'roll' && (
-        <div className="rounded-2xl border border-edge bg-panel/40 p-3">
+      {visited.roll && (
+        <div className={`rounded-2xl border border-edge bg-panel/40 p-3 ${view === 'roll' ? '' : 'hidden'}`}>
           <div className="h-[340px] w-full rounded-xl overflow-hidden bg-ink/60">
-            <PianoRoll notes={notes} duration={duration} currentTime={currentTime} />
+            <PianoRoll notes={notes} duration={duration} currentTime={view === 'roll' ? currentTime : -1} />
           </div>
           <p className="text-center font-mono text-xs text-muted pt-3">low → high pitch, left → right time</p>
         </div>
       )}
 
-      {view === 'score' && (
-        <div className="rounded-2xl border border-edge bg-panel/40 p-3">
-          {musicxml ? <ScoreViewer xml={musicxml} title={name} measures={project.measures} currentTime={currentTime} follow={playing} /> : (
+      {visited.score && (
+        <div className={`rounded-2xl border border-edge bg-panel/40 p-3 ${view === 'score' ? '' : 'hidden'}`}>
+          {musicxml && serverAudio && project.scorePages?.wide && !pagesGone ? (
+            <ScorePages jobId={jobId} pages={project.scorePages} title={name} measures={project.measures}
+              currentTime={currentTime} follow={playing} active={view === 'score'} onMissing={() => setPagesGone(true)} />
+          ) : musicxml ? <ScoreViewer xml={musicxml} title={name} measures={project.measures} currentTime={view === 'score' ? currentTime : 0} follow={playing && view === 'score'} /> : (
             <p className="text-muted text-sm p-6 font-mono">No notes were found, so there is no sheet music for this one.</p>
           )}
           <p className="text-muted text-xs mt-3 px-1">
@@ -439,8 +448,8 @@ export default function ProjectView({ project, onBack }) {
         </div>
       )}
 
-      {view === 'chords' && (
-        <div className="rounded-2xl border border-edge bg-panel/40 p-6">
+      {visited.chords && (
+        <div className={`rounded-2xl border border-edge bg-panel/40 p-6 ${view === 'chords' ? '' : 'hidden'}`}>
           <div className="mb-5 flex gap-10 flex-wrap">
             <div>
               <p className="text-muted text-xs font-mono uppercase tracking-wider mb-1">Key</p>

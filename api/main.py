@@ -84,7 +84,7 @@ def scan_library(redo: bool = False) -> int:
 
 
 PUBLIC_KEYS = ("id", "status", "progress", "error", "title", "mode", "created", "duration", "note_count", "key",
-               "tempo", "time_signature", "chords", "measures", "has_score", "stems", "piano_share",
+               "tempo", "time_signature", "chords", "measures", "has_score", "score_pages", "stems", "piano_share",
                "transcribed_from", "kind", "warning", "seconds_taken", "library")
 
 
@@ -202,6 +202,14 @@ def get_midi(job_id: str):
 @api.get("/jobs/{job_id}/musicxml")
 def get_xml(job_id: str, download: int = 0):
     return send(job_id, "score.musicxml", "application/vnd.recordare.musicxml+xml", "score.musicxml" if download else None)
+
+
+@api.get("/jobs/{job_id}/score/{layout}/{page}")
+def get_score_page(job_id: str, layout: str, page: str):
+    n = page.removesuffix(".svg")
+    if layout not in ("wide", "narrow") or not n.isdigit():
+        return err("Not available.", 404)
+    return send(job_id, f"score/{layout}/{int(n)}.svg", "image/svg+xml")
 
 
 @api.get("/jobs/{job_id}/audio/{name}")

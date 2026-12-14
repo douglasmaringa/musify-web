@@ -28,3 +28,9 @@ body::after {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background:#2a2a38; border-radius:8px; }
 ::-webkit-scrollbar-thumb:hover { background:#353545; }
+
+/* Server-drawn score pages */
+.score-sheet .score-page svg { display: block; width: 100%; height: auto; color: #16161d; }
+.score-sheet .score-page + .score-page { margin-top: 8px; border-top: 1px dashed rgba(0,0,0,0.12); padding-top: 8px; }
+.score-sheet g.measure.now { color: #c2530a; fill: #c2530a; }
+.score-sheet g.measure.now path { stroke: #c2530a; }
