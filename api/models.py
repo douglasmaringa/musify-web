@@ -184,7 +184,8 @@ def separate(wav: np.ndarray, on_progress=None, workers: int | None = None) -> d
     return stems
 
 
-def transcribe(audio16k: np.ndarray, on_progress=None, workers: int | None = None, batch_size: int | None = None):
+def transcribe(audio16k: np.ndarray, on_progress=None, workers: int | None = None, batch_size: int | None = None,
+               want_frames: bool = False):
     """Mono 16 kHz audio -> (note events, pedal events), times in seconds.
 
     The library's own loop feeds the model one 10-second window at a time on one pool of threads. Here the windows
@@ -230,4 +231,6 @@ def transcribe(audio16k: np.ndarray, on_progress=None, workers: int | None = Non
                                    onset_threshold=t.onset_threshold, offset_threshold=t.offset_threshod,
                                    frame_threshold=t.frame_threshold, pedal_offset_threshold=t.pedal_offset_threshold)
     notes, pedals = post.output_dict_to_midi_events(output)
+    if want_frames:  # how strongly each of the 88 keys sounds, 100 times a second
+        return notes or [], pedals or [], output["frame_output"].astype(np.float16)
     return notes or [], pedals or []

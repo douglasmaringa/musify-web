@@ -21,6 +21,8 @@ PIANO_FLOOR = 0.004
 BAND_FLOOR = 0.03
 # Vocals under this share: nobody is singing.
 VOCAL_FLOOR = 0.02
+# In a band recording, how strongly the piano signal must show a key before a note from the wider signal is kept.
+TRACE = 0.03
 # A stem quieter than this is not offered as a track.
 STEM_FLOOR = 0.003
 
@@ -89,6 +91,27 @@ def clean_notes(events, from_stem: bool):
     return out
 
 
+def merge_notes(primary, extra, accept=None):
+    """Adds to `primary` the notes of `extra` that it does not already have (same key, started within a tenth of a
+    second or while the other is still sounding). `accept(note)` can veto an addition. Returns (notes, how many added)."""
+    by_pitch = {}
+    for n in primary:
+        by_pitch.setdefault(n["midi_note"], []).append(n)
+    out, added = list(primary), 0
+    for n in extra:
+        same = by_pitch.setdefault(n["midi_note"], [])
+        on = n["onset_time"]
+        if any(abs(on - m["onset_time"]) < 0.1 or m["onset_time"] <= on < m["offset_time"] - 0.03 for m in same):
+            continue
+        if accept is not None and not accept(n):
+            continue
+        out.append(n)
+        same.append(n)
+        added += 1
+    out.sort(key=lambda e: (e["onset_time"], e["midi_note"]))
+    return out, added
+
+
 def write_midi(notes, pedals, tempo: float, path: Path):
     import pretty_midi
 
@@ -119,7 +142,7 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
 
     stems_dir = job_dir / "stems"
     stems_written, piano_share, source_used, kind = [], None, "original", "solo piano"
-    piano_wav = wav
+    piano_wav, wide_wav = wav, None
     if mode != "solo":
         report("separating", 0.0)
         stems = models.separate(wav, lambda p: report("separating", p))
@@ -132,17 +155,21 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
 
         # What kind of recording is this? The separation model often spreads a piano across its "piano", "other"
         # and "guitar" outputs, so with no rhythm section the piano is taken as everything that is not the voice.
+        # The separation model is not consistent: for stretches of a song it moves the piano out of its "piano"
+        # output into "other" or "guitar", and its "vocals" output can carry piano away with it. So no single
+        # signal has every note. Outside solo piano, notes are read from two signals and merged (see below).
         if band < BAND_FLOOR and share["vocals"] < VOCAL_FLOOR:
             kind = "solo piano"            # notes come from the original; the stems are not worth offering
             todo = []
         elif band < BAND_FLOOR:
             kind = "piano and voice"
-            piano_wav = wav - stems["vocals"]
-            source_used = "everything except the vocals"
-            todo = [("piano", piano_wav), ("vocals", stems["vocals"])]
+            piano_wav, wide_wav = stems["piano"], wav - stems["vocals"]
+            source_used = "isolated piano, merged with everything except the vocals"
+            todo = [("piano", wide_wav), ("vocals", stems["vocals"])]
         else:
             kind = "band"
-            piano_wav, source_used = stems["piano"], "piano stem"
+            piano_wav, wide_wav = stems["piano"], stems["piano"] + stems["other"] + stems["guitar"]
+            source_used = "isolated piano, merged with the other melodic tracks where the piano shows through"
             todo = [(n, stems[n]) for n in models.STEMS if n == "piano" or share[n] >= STEM_FLOOR]
             todo.append(("backing", wav - stems["piano"]))
         with ThreadPoolExecutor(max_workers=8) as pool:  # each is its own ffmpeg process
@@ -151,8 +178,26 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
         del stems, todo
 
     report("transcribing", 0.0)
-    raw_notes, pedals = models.transcribe(to_mono16k(piano_wav), lambda p: report("transcribing", p))
-    notes = clean_notes(raw_notes, from_stem=(source_used != "original"))
+    from_stem = source_used != "original"
+    rescued = 0
+    if wide_wav is None:
+        raw_notes, pedals = models.transcribe(to_mono16k(piano_wav), lambda p: report("transcribing", p))
+        notes = clean_notes(raw_notes, from_stem)
+    else:
+        raw_notes, pedals, frames = models.transcribe(to_mono16k(piano_wav), lambda p: report("transcribing", p / 2),
+                                                      want_frames=True)
+        wide_notes, _ = models.transcribe(to_mono16k(wide_wav), lambda p: report("transcribing", 0.5 + p / 2))
+        accept = None
+        if kind == "band":
+            # Other instruments are playing: a note from the wider signal counts only where the piano signal shows at
+            # least a trace of that key around that moment (the model's own threshold for "sounding" is 0.1).
+            def accept(n, frames=frames):
+                i = int(n["onset_time"] * 100)
+                seg = frames[max(0, i - 10): i + 25, n["midi_note"] - 21]
+                return seg.size > 0 and float(seg.max()) >= TRACE
+        notes, rescued = merge_notes(clean_notes(raw_notes, True), clean_notes(wide_notes, True), accept)
+        del frames
+    del piano_wav, wide_wav
 
     report("analyzing", 0.2)
     beat_audio = librosa.resample(wav.mean(0), orig_sr=SR, target_sr=22050)
@@ -188,7 +233,7 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
         "has_score": bool(analysis["musicxml"]), "score_pages": score_pages,
         "stems": stems_written,
         "piano_share": None if piano_share is None else round(piano_share, 4),
-        "transcribed_from": source_used, "kind": kind,
+        "transcribed_from": source_used, "kind": kind, "notes_rescued": rescued,
         "warning": warning,
         "seconds_taken": round(time.time() - t0, 1),
     }

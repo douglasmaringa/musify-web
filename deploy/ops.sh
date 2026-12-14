@@ -26,7 +26,7 @@ case "${1:-status}" in
     docker exec musify-musify-1 python -c "
 import json,glob
 for f in sorted(glob.glob('/data/jobs/*/job.json')):
-    j=json.load(open(f)); print({k:j.get(k) for k in ('title','status','progress','error','library','duration','note_count','key','tempo','time_signature','piano_share','kind','transcribed_from','stems','warning','seconds_taken')}, [c['name'] for c in (j.get('chords') or [])[:10]])"
+    j=json.load(open(f)); print({k:j.get(k) for k in ('title','status','progress','error','library','duration','note_count','key','tempo','time_signature','piano_share','kind','notes_rescued','stems','warning','seconds_taken')}, [c['name'] for c in (j.get('chords') or [])[:10]])"
     ;;
   bench)
     # Times the models with the processing paused, so the numbers are clean. Processing resumes afterwards.
