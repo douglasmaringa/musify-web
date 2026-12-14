@@ -4,28 +4,52 @@ import PianoRoll from './PianoRoll';
 import ScoreViewer from './ScoreViewer';
 import FallingKeys from './FallingKeys';
 import { getPiano, midiToName } from '../lib/piano';
+import { audioUrl, getJob } from '../lib/api';
 
 function fmt(t) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+const SOURCE_LABEL = {
+  original: 'Original', piano: 'Piano only', backing: 'Without piano', vocals: 'Vocals',
+  drums: 'Drums', bass: 'Bass', guitar: 'Guitar', other: 'Other', synth: 'Synth piano',
+};
+const SOURCE_ORDER = ['original', 'piano', 'backing', 'vocals', 'drums', 'bass', 'guitar', 'other'];
+
 export default function ProjectView({ project, onBack }) {
-  const { name, notes, duration, keyName, tempo, timeSig, chords, musicxml } = project;
+  const { name, notes, duration, keyName, tempo, timeSig, chords, musicxml, jobId } = project;
+  const stems = project.stems || [];
 
   const [view, setView] = useState('keys');
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [loadingInstrument, setLoadingInstrument] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
+  // What is heard: the original, one separated track, or the notes played on a sampled piano.
+  const [source, setSource] = useState(jobId ? 'original' : 'synth');
+  const [serverAudio, setServerAudio] = useState(jobId ? null : false); // null while checking
+  const [buffering, setBuffering] = useState(false);
+  const [showDownloads, setShowDownloads] = useState(false);
+  const [synthError, setSynthError] = useState(false);
 
   const rafRef = useRef(null);
   const barRef = useRef(null);
+  const audioRef = useRef(null);
   const samplerRef = useRef(null);
+  const sourceRef = useRef(source);
   const timeRef = useRef(0);          // live playhead, 60fps, never re-renders
   const lastPushRef = useRef(0);      // throttles React state to ~10Hz
   const scheduledRef = useRef(false); // notes go on the Transport exactly once
   const wasPlayingRef = useRef(false);
+  const playingRef = useRef(false);
+  sourceRef.current = source;
+  playingRef.current = playing;
+
+  const sources = useMemo(() => {
+    const list = serverAudio ? SOURCE_ORDER.filter((x) => x === 'original' || stems.includes(x)) : [];
+    return [...list, 'synth'];
+  }, [serverAudio, stems.join(',')]);
 
   // object URLs for the download buttons, rebuilt only when the project changes
   const midiUrl = useMemo(() => {
@@ -43,10 +67,21 @@ export default function ProjectView({ project, onBack }) {
     if (xmlUrl) URL.revokeObjectURL(xmlUrl);
   }, [midiUrl, xmlUrl]);
 
-  // tear the transport down when leaving the project
+  // Is the audio still on the server? Projects outlive it: then only the synth piano is left.
+  useEffect(() => {
+    if (!jobId) return;
+    let off = false;
+    getJob(jobId)
+      .then((j) => { if (!off) { setServerAudio(!!j); if (!j) setSource('synth'); } })
+      .catch(() => { if (!off) setServerAudio(true); });
+    return () => { off = true; };
+  }, [jobId]);
+
+  // tear everything down when leaving the project
   useEffect(() => {
     return () => {
       cancelAnimationFrame(rafRef.current);
+      audioRef.current?.pause();
       import('tone').then((Tone) => {
         Tone.Transport.stop();
         Tone.Transport.cancel();
@@ -57,12 +92,18 @@ export default function ProjectView({ project, onBack }) {
 
   // ------------------------------------------------------------- transport
 
-  async function ensurePlayback() {
-    setLoadingInstrument(true);
-    const { Tone, sampler } = await getPiano();
-    samplerRef.current = sampler;
-    setLoadingInstrument(false);
+  const isSynth = () => sourceRef.current === 'synth';
 
+  async function ensureSynth() {
+    setLoadingInstrument(true);
+    let Tone;
+    try {
+      const got = await getPiano();
+      Tone = got.Tone;
+      samplerRef.current = got.sampler;
+    } finally {
+      setLoadingInstrument(false);
+    }
     if (!scheduledRef.current && notes?.length) {
       Tone.Transport.cancel();
       notes.forEach((n) => {
@@ -77,48 +118,71 @@ export default function ProjectView({ project, onBack }) {
     return Tone;
   }
 
+  function push(t) {
+    timeRef.current = t;
+    lastPushRef.current = t;
+    setCurrentTime(t);
+  }
+
   async function play() {
-    if (!notes?.length) return;
-    const Tone = await ensurePlayback();
-    Tone.Transport.start();      // resumes from wherever the playhead sits
+    if (isSynth()) {
+      if (!notes?.length) return;
+      let Tone;
+      try { Tone = await ensureSynth(); }
+      catch { setSynthError(true); return; }
+      setSynthError(false);
+      Tone.Transport.seconds = Math.min(timeRef.current, duration || 0);
+      Tone.Transport.start();
+    } else {
+      const a = audioRef.current;
+      if (!a) return;
+      try { await a.play(); } catch { return; }
+    }
     setPlaying(true);
     tick();
   }
 
   async function pause() {
-    const Tone = await import('tone');
-    Tone.Transport.pause();      // position retained
     cancelAnimationFrame(rafRef.current);
+    if (isSynth()) {
+      const Tone = await import('tone');
+      Tone.Transport.pause();
+      samplerRef.current?.releaseAll();
+    } else {
+      audioRef.current?.pause();
+    }
     setPlaying(false);
   }
 
   async function seek(t) {
-    const Tone = await ensurePlayback();
     const clamped = Math.max(0, Math.min(t, duration || 0));
-    samplerRef.current?.releaseAll();
-    Tone.Transport.seconds = clamped;
-    timeRef.current = clamped;
-    lastPushRef.current = clamped;
-    setCurrentTime(clamped);
+    if (isSynth()) {
+      try {
+        const Tone = await import('tone');
+        samplerRef.current?.releaseAll();
+        Tone.Transport.seconds = clamped;
+      } catch {}
+    } else if (audioRef.current) {
+      try { audioRef.current.currentTime = clamped; } catch {}
+    }
+    push(clamped);
   }
 
   async function skip(delta) {
     await seek((timeRef.current || 0) + delta);
   }
 
-  async function stopPlayback() {
+  async function finish() {
     cancelAnimationFrame(rafRef.current);
     try {
       const Tone = await import('tone');
       Tone.Transport.stop();
-      Tone.Transport.cancel();
       samplerRef.current?.releaseAll();
     } catch {}
-    scheduledRef.current = false;
+    audioRef.current?.pause();
     setPlaying(false);
-    timeRef.current = 0;
-    lastPushRef.current = 0;
-    setCurrentTime(0);
+    push(0);
+    if (audioRef.current) { try { audioRef.current.currentTime = 0; } catch {} }
   }
 
   async function tick() {
@@ -126,16 +190,42 @@ export default function ProjectView({ project, onBack }) {
     cancelAnimationFrame(rafRef.current);
     lastPushRef.current = -1;
     const loop = () => {
-      const t = Tone.Transport.seconds;
+      const a = audioRef.current;
+      const t = isSynth() ? Tone.Transport.seconds : (a ? a.currentTime : 0);
       timeRef.current = t;                     // refs are free
-      if (t - lastPushRef.current >= 0.1) {    // ~10Hz, readout only
+      if (Math.abs(t - lastPushRef.current) >= 0.1) {    // ~10Hz, readout only
         lastPushRef.current = t;
         setCurrentTime(t);
       }
-      if (duration && t >= duration) { stopPlayback(); return; }
+      if (isSynth() && duration && t >= duration) { finish(); return; }
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
+  }
+
+  // Switch what is heard without losing the place in the song.
+  async function changeSource(next) {
+    if (next === source) return;
+    const t = timeRef.current || 0;
+    const was = playingRef.current;
+    if (was) await pause();
+    sourceRef.current = next;
+    setSource(next);
+    if (next === 'synth') {
+      if (was) { await play(); }
+      return;
+    }
+    const a = audioRef.current;
+    if (!a) return;
+    setBuffering(true);
+    a.src = audioUrl(jobId, next);
+    const ready = () => {
+      a.removeEventListener('loadedmetadata', ready);
+      try { a.currentTime = Math.min(t, a.duration || t); } catch {}
+      if (was) play();
+    };
+    a.addEventListener('loadedmetadata', ready);
+    a.load();
   }
 
   // --------------------------------------------------------------- scrubber
@@ -182,7 +272,7 @@ export default function ProjectView({ project, onBack }) {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [playing, duration]);
+  }, [playing, duration, source]);
 
   const pct = duration ? Math.min(100, (currentTime / duration) * 100) : 0;
 
@@ -201,37 +291,83 @@ export default function ProjectView({ project, onBack }) {
         <BackIcon /> All projects
       </button>
 
+      <audio
+        ref={audioRef}
+        src={serverAudio && jobId ? audioUrl(jobId, 'original') : undefined}
+        preload="auto"
+        onEnded={finish}
+        onWaiting={() => setBuffering(true)}
+        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => setBuffering(false)}
+        onError={() => setBuffering(false)}
+        className="hidden"
+      />
+
       <div className="flex items-end justify-between mb-5 flex-wrap gap-3">
-        <div>
-          <h2 className="font-display text-3xl">{name}</h2>
+        <div className="min-w-0">
+          <h2 className="font-display text-3xl break-words">{name}</h2>
           <p className="text-muted text-sm font-mono mt-1">
             {notes.length} notes · {fmt(duration)}
             {keyName ? ` · ${keyName}` : ''}{tempo ? ` · ${tempo} BPM` : ''}{timeSig ? ` · ${timeSig}` : ''}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {midiUrl && (
-            <a href={midiUrl} download={name + '.mid'}
-              className="inline-flex items-center gap-2 rounded-full border border-edge text-cream px-4 py-2.5 hover:border-amber/50 transition-colors text-sm">
-              <DownloadIcon /> MIDI
-            </a>
-          )}
-          {xmlUrl && (
-            <a href={xmlUrl} download={name + '.musicxml'}
-              className="inline-flex items-center gap-2 rounded-full border border-edge text-cream px-4 py-2.5 hover:border-amber/50 transition-colors text-sm">
-              <DownloadIcon /> MusicXML
-            </a>
+        <div className="relative">
+          <button onClick={() => setShowDownloads((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-full border border-edge text-cream px-4 py-2.5 hover:border-amber/50 transition-colors text-sm">
+            <DownloadIcon /> Downloads
+          </button>
+          {showDownloads && (
+            <div className="absolute right-0 mt-2 z-20 w-56 rounded-xl border border-edge bg-panel shadow-xl p-1.5"
+              onClick={() => setShowDownloads(false)}>
+              {midiUrl && <a href={midiUrl} download={name + '.mid'} className="block px-3 py-2 rounded-lg text-sm hover:bg-ink">Piano MIDI</a>}
+              {xmlUrl && <a href={xmlUrl} download={name + '.musicxml'} className="block px-3 py-2 rounded-lg text-sm hover:bg-ink">Sheet music (MusicXML)</a>}
+              {serverAudio && SOURCE_ORDER.filter((x) => x === 'original' || stems.includes(x)).map((x) => (
+                <a key={x} href={audioUrl(jobId, x, true)} className="block px-3 py-2 rounded-lg text-sm hover:bg-ink">
+                  {SOURCE_LABEL[x]} <span className="text-muted">MP3</span>
+                </a>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-3 md:gap-4 mb-5 rounded-2xl border border-edge bg-panel/40 px-4 py-3">
+      {project.warning && (
+        <div className="mb-4 rounded-xl border border-amber2/40 bg-amber2/10 px-4 py-3 text-sm text-cream">
+          {project.warning}
+        </div>
+      )}
+      {serverAudio === false && jobId && (
+        <div className="mb-4 rounded-xl border border-edge bg-panel/40 px-4 py-3 text-sm text-muted">
+          The audio for this project is no longer kept on the server, so only the synth piano can play. The notes, sheet music and MIDI are still here.
+        </div>
+      )}
+
+      {synthError && source === 'synth' && (
+        <div className="mb-4 rounded-xl border border-amber2/40 bg-amber2/10 px-4 py-3 text-sm text-cream">
+          The piano sounds could not be loaded. Check your connection and press play again.
+        </div>
+      )}
+
+      <div className="mb-3">
+        <p className="text-muted text-xs font-mono uppercase tracking-wider mb-2">Listen to</p>
+        <div className="flex gap-1.5 flex-wrap">
+          {sources.map((x) => (
+            <button key={x} onClick={() => changeSource(x)}
+              className={`px-3.5 py-1.5 rounded-full text-sm border transition-colors
+                ${source === x ? 'bg-amber text-ink border-amber font-medium' : 'border-edge text-muted hover:text-cream hover:border-amber/40'}`}>
+              {SOURCE_LABEL[x]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-4 mb-5 rounded-2xl border border-edge bg-panel/40 px-4 py-3">
         <button onClick={() => skip(-10)} title="Back 10s" className="text-muted hover:text-cream transition-colors p-1.5 shrink-0">
           <Rewind />
         </button>
         <button onClick={playing ? pause : play} disabled={loadingInstrument}
           className="inline-flex items-center justify-center rounded-full bg-amber text-ink w-11 h-11 hover:bg-[#ffc266] transition-colors shrink-0 disabled:opacity-60">
-          {loadingInstrument ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}
+          {loadingInstrument || (buffering && playing) ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}
         </button>
         <button onClick={() => skip(10)} title="Forward 10s" className="text-muted hover:text-cream transition-colors p-1.5 shrink-0">
           <Forward />
@@ -245,7 +381,7 @@ export default function ProjectView({ project, onBack }) {
           onPointerMove={onScrubMove}
           onPointerUp={onScrubEnd}
           onPointerCancel={onScrubEnd}
-          className="relative flex-1 h-6 flex items-center cursor-pointer group touch-none select-none"
+          className="relative order-last basis-full sm:order-none sm:basis-0 flex-1 h-8 sm:h-6 flex items-center cursor-pointer group touch-none select-none"
         >
           <div className="h-1.5 w-full rounded-full bg-ink overflow-hidden">
             <div className="h-full bg-amber rounded-full" style={{ width: `${pct}%` }} />
@@ -259,10 +395,10 @@ export default function ProjectView({ project, onBack }) {
         <span className="font-mono text-xs text-muted w-11 tabular-nums shrink-0">{fmt(duration)}</span>
       </div>
 
-      <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel/60 border border-edge w-fit">
+      <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel/60 border border-edge w-fit max-w-full overflow-x-auto">
         {[['keys', 'Falling keys'], ['roll', 'Piano roll'], ['score', 'Sheet music'], ['chords', 'Chords & key']].map(([id, label]) => (
           <button key={id} onClick={() => setView(id)}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-colors
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap
               ${view === id ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
             {label}
           </button>
@@ -271,7 +407,7 @@ export default function ProjectView({ project, onBack }) {
 
       {view === 'keys' && (
         <div className="rounded-2xl border border-edge bg-panel/40 p-3">
-          <div className="h-[520px] w-full rounded-xl overflow-hidden bg-ink">
+          <div className="h-[62vh] min-h-[320px] max-h-[560px] w-full rounded-xl overflow-hidden bg-ink">
             <FallingKeys notes={notes} timeRef={timeRef} playing={playing} />
           </div>
           <p className="text-center font-mono text-xs text-muted pt-3">
@@ -294,11 +430,11 @@ export default function ProjectView({ project, onBack }) {
 
       {view === 'score' && (
         <div className="rounded-2xl border border-edge bg-panel/40 p-3">
-          {musicxml ? <ScoreViewer xml={musicxml} /> : (
-            <p className="text-muted text-sm p-6 font-mono">No notation was saved for this clip.</p>
+          {musicxml ? <ScoreViewer xml={musicxml} title={name} measures={project.measures} currentTime={currentTime} follow={playing} /> : (
+            <p className="text-muted text-sm p-6 font-mono">No notes were found, so there is no sheet music for this one.</p>
           )}
           <p className="text-muted text-xs mt-3 px-1">
-            Auto-transcribed notation ({keyName}, {tempo} BPM, {timeSig}). A first pass you can refine later.
+            Transcribed automatically{project.transcribedFrom === 'piano stem' ? ' from the isolated piano' : ''} ({keyName}, {tempo} BPM, {timeSig}). Rhythms are simplified for reading; open the MusicXML in MuseScore to edit.
           </p>
         </div>
       )}

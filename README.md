@@ -1,36 +1,50 @@
-# Musify Web — Piano to Score (local)
+# Musify — Song to Score
 
-Next.js + Tailwind front end for the local Python transcription API.
+Upload any song or video (or pick one from the Library) and get:
 
-## 1. Start the Python API first
-```
-cd ~/Desktop/musify-midi
-source venv/bin/activate
-uvicorn api:app --port 8000
-```
-Live at http://localhost:8000
+- **Isolated tracks**: piano, vocals, drums, bass, guitar, other, and the song without piano
+- **Falling keys** and a piano roll, in time with the original audio or any isolated track
+- **Sheet music** (grand staff, MusicXML, print / save as PDF), with a cursor that follows playback
+- **MIDI** of the piano part, plus key, tempo, time signature and a chord chart
 
-## 2. Run this app
-```
-npm install
-npm run dev
-```
-Open http://localhost:3000
+## How it works
 
-## Build for production (optional)
+| Stage | What runs |
+| --- | --- |
+| Read the file | ffmpeg: any audio or video format, up to 200 MB and 12 minutes |
+| Isolate the piano | Demucs `htdemucs_6s` (six stems) |
+| Notes | ByteDance piano transcription model (notes, velocity, pedal) |
+| Notation | beat tracking (librosa), meter and key detection, music21 for the score |
+
+If a recording is already solo piano, the notes are taken from the original, which is cleaner than a separated track.
+
+## Layout
+
+- `api/` — Python (FastAPI). `main.py` routes and job queue, `pipeline.py` one job start to finish,
+  `models.py` the two models, `notation.py` notes to score, `selftest.py` end-to-end check with the real models.
+- `app/`, `components/`, `lib/` — the web app (Next.js, built to static files and served by the API).
+- `Dockerfile`, `docker-compose.yml`, `deploy/` — one container, deployed beside another stack on the same server.
+
+## Run locally
+
 ```
-npm run build
-npm start
+python -m venv venv && source venv/bin/activate
+pip install torch torchaudio && pip install -r api/requirements.txt
+MUSIFY_DEV_CORS=1 uvicorn main:app --app-dir api --port 8000        # API at http://localhost:8000/musify/api
+echo 'NEXT_PUBLIC_API=http://localhost:8000/musify/api' > .env.local
+npm install && npm run dev                                           # app at http://localhost:3000
 ```
 
-## Pointing at a remote API later (e.g. your VPS)
-Edit `.env.local`:
-```
-NEXT_PUBLIC_API=https://your-api-domain
-```
-Then rebuild. Note: if this app is served over https, the API must also be https
-(browsers block https -> http "mixed content").
+The first job downloads the two models (about 250 MB) into `data/models`.
 
-## What it does
-Drop a piano audio file -> sent to the API -> transcribed locally ->
-MIDI playback + piano roll + auto sheet music + chords/key, all detected automatically.
+## Library
+
+Audio files placed in `<data>/library/` are processed once and offered to every visitor. They are not part of this
+repository. Uploaded jobs are removed after 14 days or when storage passes 6 GB; library songs are kept.
+
+## Limits worth knowing
+
+- Isolation and transcription are model estimates. Solo piano comes out very close; piano under vocals and a band
+  comes out as a good draft with some wrong or missing notes.
+- The score simplifies rhythm for reading (sixteenth-note grid, one rhythmic line per hand).
+- One job runs at a time; others wait in line.

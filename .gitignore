@@ -1,3 +1,8 @@
 node_modules
 .next
+out
 .DS_Store
+.env.local
+__pycache__
+*.pyc
+data

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Chores on the server: status | logs | selftest | library | restart | stop
+set -euo pipefail
+cd "$HOME/musify/app"
+case "${1:-status}" in
+  status)
+    docker compose ps
+    docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' musify-musify-1 || true
+    docker exec musify-musify-1 python -c "import os,urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000'+os.environ['MUSIFY_BASE']+'/api/health',timeout=5).read().decode())" || true
+    docker exec musify-musify-1 sh -c 'du -sh /data/models /data/jobs 2>/dev/null; ls /data/jobs 2>/dev/null | wc -l' || true
+    echo "== Disk =="; df -h / /mnt/sites-more 2>/dev/null | sed 1d
+    echo "== Memory =="; free -m | sed -n '1,2p'; nproc
+    ;;
+  logs)     docker compose logs --tail "${2:-150}" ;;
+  selftest) docker exec musify-musify-1 python /srv/api/selftest.py ;;
+  library)
+    # Audio files arrive as a tar on input; they go into the library folder and are queued for processing.
+    docker exec -i musify-musify-1 sh -c 'mkdir -p /data/library && tar -x -C /data/library && ls -la /data/library'
+    docker exec musify-musify-1 python -c "import os,urllib.request;print(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000'+os.environ['MUSIFY_BASE']+'/api/library/rescan',method='POST'),timeout=60).read().decode())"
+    ;;
+  jobs)
+    docker exec musify-musify-1 python -c "
+import json,glob
+for f in sorted(glob.glob('/data/jobs/*/job.json')):
+    j=json.load(open(f)); print({k:j.get(k) for k in ('title','status','progress','error','library','duration','note_count','key','tempo','time_signature','piano_share','transcribed_from','warning','seconds_taken')}, [c['name'] for c in (j.get('chords') or [])[:10]])"
+    ;;
+  restart)  docker compose restart ;;
+  stop)     docker compose stop ;;
+  *) echo "Unknown action"; exit 2 ;;
+esac

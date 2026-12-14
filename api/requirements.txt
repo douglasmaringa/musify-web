@@ -1,0 +1,13 @@
+# torch and torchaudio are installed first, from the CPU-only index (see Dockerfile).
+demucs
+piano_transcription_inference==0.0.6
+audioread
+librosa
+music21
+pretty_midi
+soundfile
+imageio-ffmpeg
+fastapi
+uvicorn[standard]
+python-multipart
+setuptools<81

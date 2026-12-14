@@ -46,7 +46,7 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
           onClick={onNew}
           className="inline-flex items-center gap-2 rounded-full bg-amber text-ink font-semibold px-5 py-2.5 hover:bg-[#ffc266] transition-colors"
         >
-          <PlusIcon /> New transcription
+          <PlusIcon /> New upload
         </button>
       </div>
 
@@ -62,8 +62,8 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
               <circle cx="18" cy="16" r="3" />
             </svg>
           </div>
-          <p className="font-display text-xl mb-1">Transcribe your first piece</p>
-          <p className="text-muted text-sm">Drop in a piano recording and it becomes sheet music</p>
+          <p className="font-display text-xl mb-1">Upload your first song</p>
+          <p className="text-muted text-sm">Any song or video becomes isolated tracks, falling keys and sheet music</p>
         </div>
       ) : (
         <div className="grid gap-3">
@@ -98,10 +98,11 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
                   {fmtDate(p.createdAt)} · {p.noteCount} notes · {fmtDur(p.duration || 0)}
                   {p.keyName ? ` · ${p.keyName}` : ''}
                   {p.tempo ? ` · ${p.tempo} BPM` : ''}
+                  {p.isolated ? ' · isolated' : ''}
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center gap-1 shrink-0 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                 <button
                   onClick={(e) => startRename(p, e)}
                   title="Rename"

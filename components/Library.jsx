@@ -1,0 +1,65 @@
+'use client';
+
+function fmtDur(t) {
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+const WORKING = {
+  queued: 'Waiting in line', loading_audio: 'Reading the audio', separating: 'Isolating the piano',
+  transcribing: 'Listening to the notes', analyzing: 'Writing the sheet music',
+};
+
+/**
+ * Songs kept on the server that anyone can open without uploading.
+ * props: items (jobs from GET /library, or null while loading), opening (job id being opened), onOpen(job)
+ */
+export default function Library({ items, opening, onOpen }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <section className="rise mt-10">
+      <h2 className="font-display text-2xl">Library</h2>
+      <p className="text-muted text-sm font-mono mt-1 mb-5">Ready-made songs · tap one to open it</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {items.map((j) => {
+          const done = j.status === 'done';
+          const failed = j.status === 'error';
+          return (
+            <button
+              key={j.id}
+              disabled={!done || !!opening}
+              onClick={() => onOpen(j)}
+              className={`text-left rounded-2xl border border-edge bg-panel/40 px-5 py-4 flex items-center gap-4 transition-colors
+                ${done ? 'hover:border-amber/40 cursor-pointer' : 'opacity-70 cursor-default'}`}
+            >
+              <div className="w-11 h-11 rounded-xl bg-ink/60 border border-edge flex items-center justify-center shrink-0 text-amber">
+                {opening === j.id ? <Spinner /> : <PlayIcon />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-lg leading-snug line-clamp-2">{j.title}</p>
+                <p className="text-muted text-xs font-mono mt-1 truncate">
+                  {done && `${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}${j.tempo ? ` · ${j.tempo} BPM` : ''}`}
+                  {failed && 'Could not be processed'}
+                  {!done && !failed && `${WORKING[j.status] || 'Processing'}${['separating', 'transcribing'].includes(j.status) ? ` ${Math.round((j.progress || 0) * 100)}%` : '…'}`}
+                </p>
+                {!done && !failed && (
+                  <div className="h-1 rounded-full bg-ink overflow-hidden mt-2"><div className="h-full w-1/3 rounded-full shimmer" /></div>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function PlayIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>; }
+function Spinner() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" className="animate-spin">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
+      <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
+}

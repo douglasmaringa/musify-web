@@ -1,0 +1,24 @@
+# Musify runs as its own project ("musify") beside the NewSiteFor stack on the same server. It joins that stack's
+# network so its web server (Caddy) can reach it as http://musify:8000, and publishes no port of its own.
+name: musify
+services:
+  musify:
+    image: musify:latest
+    build: .
+    restart: unless-stopped
+    environment:
+      MUSIFY_KEEP_DAYS: ${MUSIFY_KEEP_DAYS:-14}
+      MUSIFY_MAX_STORE_GB: ${MUSIFY_MAX_STORE_GB:-6}
+    volumes:
+      # Models, uploads and results: on the second disk, never the main one.
+      - ${MUSIFY_DATA_DIR:-/mnt/sites-more/_musify}:/data
+    networks: [resite]
+    # A runaway job is stopped here instead of taking memory from the other sites.
+    mem_limit: ${MUSIFY_MEM:-8g}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+networks:
+  resite:
+    name: ${MUSIFY_NETWORK:-resite-pro_default}
+    external: true

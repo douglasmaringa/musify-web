@@ -1,9 +1,12 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Musify — Piano to Score',
-  description: 'Local piano transcription engine',
+  title: 'Musify — Song to Score',
+  description: 'Upload any song or video: isolated piano, falling keys, sheet music and MIDI.',
+  robots: { index: false, follow: false },
 };
+
+export const viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }) {
   return (
