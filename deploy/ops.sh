@@ -34,6 +34,11 @@ for f in sorted(glob.glob('/data/jobs/*/job.json')):
     trap 'docker unpause musify-worker-1 >/dev/null || true' EXIT
     docker run --rm -v "${MUSIFY_DATA_DIR:-/mnt/sites-more/_musify}:/data" musify:latest python /srv/api/bench.py "${2:-60}"
     ;;
+  diag)
+    # Where are a library song's notes best read from? "diag dandelions" (first 90 seconds).
+    echo "${2:-}" | grep -Eq '^[a-z0-9]{2,20}$' || { echo "Give part of a file name."; exit 2; }
+    docker exec musify-worker-1 python /srv/api/diag.py "$2" 30 120
+    ;;
   restart)  docker compose restart ;;
   stop)     docker compose stop ;;
   *) echo "Unknown action"; exit 2 ;;
