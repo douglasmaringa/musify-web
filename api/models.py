@@ -128,12 +128,30 @@ def preload():
             print(f"model preload: {e}", flush=True)
 
 
-def separate(wav: np.ndarray, on_progress=None) -> dict[str, np.ndarray]:
-    """Split a stereo mix (2, n) float32 at 44.1 kHz into stems of the same shape."""
+def _split(workers: int):
+    """Threads per parallel worker so that workers x threads fills the machine."""
+    import torch
+
+    cores = max(1, os.cpu_count() or 1)
+    torch.set_num_threads(max(1, cores // max(1, workers)))
+
+
+SEP_WORKERS = int(os.environ.get("MUSIFY_SEP_WORKERS", "0"))
+TX_WORKERS = int(os.environ.get("MUSIFY_TX_WORKERS", "1"))
+TX_BATCH = int(os.environ.get("MUSIFY_TX_BATCH", "4"))
+
+
+def separate(wav: np.ndarray, on_progress=None, workers: int | None = None) -> dict[str, np.ndarray]:
+    """Split a stereo mix (2, n) float32 at 44.1 kHz into stems of the same shape.
+
+    `workers` > 0 processes that many chunks of the song at once, each on its share of the cores.
+    """
     import demucs.apply as dapply
     import torch
 
     model = get_separator()
+    workers = SEP_WORKERS if workers is None else workers
+    _split(workers)
 
     class _Bar:  # stands in for tqdm so the job can report real progress
         @staticmethod
@@ -153,9 +171,10 @@ def separate(wav: np.ndarray, on_progress=None) -> dict[str, np.ndarray]:
     try:
         with torch.no_grad():
             out = dapply.apply_model(model, mix[None], shifts=1, split=True, overlap=0.25,
-                                     progress=True, device="cpu", num_workers=0)[0]
+                                     progress=True, device="cpu", num_workers=workers)[0]
     finally:
         dapply.tqdm = real_tqdm
+        _threads()
     out = out * std + mean
     stems = {name: out[i].numpy() for i, name in enumerate(model.sources)}
     for name in STEMS:  # a 4-stem model has no piano or guitar
@@ -163,7 +182,50 @@ def separate(wav: np.ndarray, on_progress=None) -> dict[str, np.ndarray]:
     return stems
 
 
-def transcribe(audio16k: np.ndarray):
-    """Mono 16 kHz audio -> (note events, pedal events), times in seconds."""
-    result = get_transcriber().transcribe(audio16k, None)
-    return result.get("est_note_events", []), result.get("est_pedal_events", [])
+def transcribe(audio16k: np.ndarray, on_progress=None, workers: int | None = None, batch_size: int | None = None):
+    """Mono 16 kHz audio -> (note events, pedal events), times in seconds.
+
+    The library's own loop feeds the model one 10-second window at a time on one pool of threads. Here the windows
+    go through in batches, on `workers` parallel lanes that share the cores, and the job hears how far along it is.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    import torch
+    from piano_transcription_inference.utilities import RegressionPostProcessor
+
+    t = get_transcriber()
+    workers = max(1, TX_WORKERS if workers is None else workers)
+    batch_size = max(1, TX_BATCH if batch_size is None else batch_size)
+    n = len(audio16k)
+    pad = int(np.ceil(n / t.segment_samples)) * t.segment_samples - n
+    audio = np.concatenate((audio16k.astype(np.float32), np.zeros(pad, dtype=np.float32)))[None, :]
+    segments = t.enframe(audio, t.segment_samples)
+    starts = list(range(0, len(segments), batch_size))
+    done = [0]
+    t.model.eval()
+    _split(workers)
+
+    def one(i):
+        with torch.inference_mode():
+            batch = t.model(torch.from_numpy(segments[i:i + batch_size]).float())
+        res = {k: v.cpu().numpy() for k, v in batch.items()}
+        done[0] += 1
+        if on_progress:
+            on_progress(done[0] / len(starts))
+        return res
+
+    try:
+        if workers == 1:
+            parts = [one(i) for i in starts]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                parts = list(pool.map(one, starts))  # results come back in order
+    finally:
+        _threads()
+    frames = int(n / 16000 * t.frames_per_second) + 1
+    output = {k: t.deframe(np.concatenate([p[k] for p in parts], axis=0))[:frames] for k in parts[0]}
+    post = RegressionPostProcessor(t.frames_per_second, classes_num=t.classes_num,
+                                   onset_threshold=t.onset_threshold, offset_threshold=t.offset_threshod,
+                                   frame_threshold=t.frame_threshold, pedal_offset_threshold=t.pedal_offset_threshold)
+    notes, pedals = post.output_dict_to_midi_events(output)
+    return notes or [], pedals or []

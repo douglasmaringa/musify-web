@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 from pathlib import Path
 
@@ -17,8 +17,12 @@ SR = 44100
 MAX_SECONDS = 12 * 60
 # Below this share of the mix's energy the "piano" stem is only bleed from other instruments.
 PIANO_FLOOR = 0.004
-# Above this the recording is essentially solo piano: transcribe the original, which is cleaner than a stem.
-SOLO_SHARE = 0.80
+# Drums plus bass under this share of the energy: there is no rhythm section.
+BAND_FLOOR = 0.03
+# Vocals under this share: nobody is singing.
+VOCAL_FLOOR = 0.02
+# A stem quieter than this is not offered as a track.
+STEM_FLOOR = 0.003
 
 
 class JobError(Exception):
@@ -71,7 +75,7 @@ def to_mono16k(wav: np.ndarray) -> np.ndarray:
 
 def clean_notes(events, from_stem: bool):
     """Drops the ghost notes a separated stem produces: very quiet or very short blips."""
-    min_vel, min_len = (24, 0.06) if from_stem else (8, 0.03)
+    min_vel, min_len = (14, 0.045) if from_stem else (6, 0.03)
     out = []
     for ev in events:
         on, off = float(ev["onset_time"]), float(ev["offset_time"])
@@ -114,7 +118,7 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
     write_mp3(wav, job_dir / "original.mp3")
 
     stems_dir = job_dir / "stems"
-    stems_written, piano_share, source_used = [], None, "original"
+    stems_written, piano_share, source_used, kind = [], None, "original", "solo piano"
     piano_wav = wav
     if mode != "solo":
         report("separating", 0.0)
@@ -122,34 +126,33 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
         report("separating", 1.0)
         stems_dir.mkdir(exist_ok=True)
         total = float(np.mean(wav ** 2)) or 1e-12
-        piano_share = float(np.mean(stems["piano"] ** 2)) / total
-        for name in models.STEMS:
-            write_mp3(stems[name], stems_dir / f"{name}.mp3")
-            stems_written.append(name)
-        backing = sum(stems[n] for n in models.STEMS if n != "piano")
-        write_mp3(backing, stems_dir / "backing.mp3")
-        stems_written.append("backing")
-        if piano_share < SOLO_SHARE:
+        share = {n: float(np.mean(stems[n] ** 2)) / total for n in models.STEMS}
+        piano_share = share["piano"]
+        band = share["drums"] + share["bass"]
+
+        # What kind of recording is this? The separation model often spreads a piano across its "piano", "other"
+        # and "guitar" outputs, so with no rhythm section the piano is taken as everything that is not the voice.
+        if band < BAND_FLOOR and share["vocals"] < VOCAL_FLOOR:
+            kind = "solo piano"            # notes come from the original; the stems are not worth offering
+            todo = []
+        elif band < BAND_FLOOR:
+            kind = "piano and voice"
+            piano_wav = wav - stems["vocals"]
+            source_used = "everything except the vocals"
+            todo = [("piano", piano_wav), ("vocals", stems["vocals"])]
+        else:
+            kind = "band"
             piano_wav, source_used = stems["piano"], "piano stem"
-        del stems, backing
+            todo = [(n, stems[n]) for n in models.STEMS if n == "piano" or share[n] >= STEM_FLOOR]
+            todo.append(("backing", wav - stems["piano"]))
+        with ThreadPoolExecutor(max_workers=8) as pool:  # each is its own ffmpeg process
+            list(pool.map(lambda a: write_mp3(a[1], stems_dir / f"{a[0]}.mp3"), todo))
+        stems_written = [n for n, _ in todo]
+        del stems, todo
 
     report("transcribing", 0.0)
-    est = max(8.0, seconds * 0.45)
-    started = time.time()
-    ticking = True
-
-    def tick():
-        while ticking:
-            report("transcribing", min(0.95, (time.time() - started) / est))
-            time.sleep(1.0)
-
-    th = threading.Thread(target=tick, daemon=True)
-    th.start()
-    try:
-        raw_notes, pedals = models.transcribe(to_mono16k(piano_wav))
-    finally:
-        ticking = False
-    notes = clean_notes(raw_notes, from_stem=(source_used == "piano stem"))
+    raw_notes, pedals = models.transcribe(to_mono16k(piano_wav), lambda p: report("transcribing", p))
+    notes = clean_notes(raw_notes, from_stem=(source_used != "original"))
 
     report("analyzing", 0.2)
     beat_audio = librosa.resample(wav.mean(0), orig_sr=SR, target_sr=22050)
@@ -165,7 +168,7 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
     (job_dir / "notes.json").write_text(json.dumps(front), encoding="utf-8")
 
     warning = None
-    if mode != "solo" and piano_share is not None and piano_share < PIANO_FLOOR:
+    if kind == "band" and piano_share is not None and piano_share < PIANO_FLOOR:
         warning = "Very little piano was found in this recording, so the notes below may be other instruments bleeding through."
     elif not notes:
         warning = "No piano notes were detected."
@@ -178,7 +181,7 @@ def run(job_dir: Path, source: Path, title: str, mode: str, report):
         "has_score": bool(analysis["musicxml"]),
         "stems": stems_written,
         "piano_share": None if piano_share is None else round(piano_share, 4),
-        "transcribed_from": source_used,
+        "transcribed_from": source_used, "kind": kind,
         "warning": warning,
         "seconds_taken": round(time.time() - t0, 1),
     }

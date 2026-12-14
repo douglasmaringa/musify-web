@@ -45,7 +45,7 @@ healthy() {
   return 1
 }
 
-docker compose up -d --no-build
+docker compose up -d --no-build --remove-orphans
 if healthy; then
   echo "Musify is up."
   docker compose ps

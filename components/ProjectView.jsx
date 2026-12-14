@@ -434,7 +434,7 @@ export default function ProjectView({ project, onBack }) {
             <p className="text-muted text-sm p-6 font-mono">No notes were found, so there is no sheet music for this one.</p>
           )}
           <p className="text-muted text-xs mt-3 px-1">
-            Transcribed automatically{project.transcribedFrom === 'piano stem' ? ' from the isolated piano' : ''} ({keyName}, {tempo} BPM, {timeSig}). Rhythms are simplified for reading; open the MusicXML in MuseScore to edit.
+            Transcribed automatically{project.transcribedFrom && project.transcribedFrom !== 'original' ? ' from the isolated piano' : ''} ({keyName}, {tempo} BPM, {timeSig}). Rhythms are simplified for reading; open the MusicXML in MuseScore to edit.
           </p>
         </div>
       )}
