@@ -94,7 +94,7 @@ export default function ScorePages({ jobId, pages, title, measures, currentTime,
           Print / save as PDF
         </button>
       </div>
-      <div ref={scrollRef} className="bg-cream rounded-xl p-2 sm:p-4 overflow-auto score-sheet" style={{ maxHeight: '72vh' }}>
+      <div ref={scrollRef} className="rounded-xl border border-edge p-2 sm:p-4 overflow-auto score-sheet" style={{ maxHeight: '72vh' }}>
         {!ready && <p className="text-[#555] text-sm font-mono p-4">Loading the score…</p>}
         <div ref={hostRef} />
       </div>

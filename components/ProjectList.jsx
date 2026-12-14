@@ -44,7 +44,7 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
         </div>
         <button
           onClick={onNew}
-          className="inline-flex items-center gap-2 rounded-full bg-amber text-ink font-semibold px-5 py-2.5 hover:bg-[#ffc266] transition-colors"
+          className="inline-flex items-center gap-2 rounded-full bg-amber text-white font-semibold px-5 py-2.5 hover:bg-amber2 transition-colors"
         >
           <PlusIcon /> New upload
         </button>
@@ -53,9 +53,9 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
       {projects.length === 0 ? (
         <div
           onClick={onNew}
-          className="cursor-pointer rounded-2xl border border-dashed border-edge bg-panel/40 px-8 py-20 text-center hover:border-amber/40 transition-colors"
+          className="cursor-pointer rounded-2xl border border-dashed border-edge bg-panel shadow-card px-8 py-20 text-center hover:border-amber/40 transition-colors"
         >
-          <div className="mx-auto w-14 h-14 rounded-full border border-edge flex items-center justify-center mb-5 bg-ink/40">
+          <div className="mx-auto w-14 h-14 rounded-full border border-edge flex items-center justify-center mb-5 bg-ink">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-amber">
               <path d="M9 18V5l12-2v13" strokeLinecap="round" strokeLinejoin="round" />
               <circle cx="6" cy="18" r="3" />
@@ -71,9 +71,9 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
             <div
               key={p.id}
               onClick={() => editingId !== p.id && onOpen(p.id)}
-              className="group cursor-pointer rounded-2xl border border-edge bg-panel/40 px-5 py-4 flex items-center gap-5 hover:border-amber/40 transition-colors"
+              className="group cursor-pointer rounded-2xl border border-edge bg-panel shadow-card px-5 py-4 flex items-center gap-5 hover:border-amber/40 lift"
             >
-              <div className="w-11 h-11 rounded-xl bg-ink/60 border border-edge flex items-center justify-center shrink-0 text-amber">
+              <div className="w-11 h-11 rounded-xl bg-ink border border-edge flex items-center justify-center shrink-0 text-amber">
                 <NoteIcon />
               </div>
 

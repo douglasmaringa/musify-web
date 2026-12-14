@@ -37,6 +37,13 @@ export default function ProjectView({ project, onBack }) {
   // Views stay loaded once opened, so going back to one is instant.
   const [visited, setVisited] = useState({ keys: true });
   const [pagesGone, setPagesGone] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [loop, setLoop] = useState(null);          // { a, b } in seconds, or { a } while waiting for the end
+  const [hands, setHands] = useState({ left: true, right: true });
+  const [labels, setLabels] = useState(false);
+  const stageRef = useRef(null);
+  const loopRef = useRef(null);
+  loopRef.current = loop;
   const openView = (id) => { setVisited((v) => (v[id] ? v : { ...v, [id]: true })); setView(id); };
 
   const rafRef = useRef(null);
@@ -203,11 +210,40 @@ export default function ProjectView({ project, onBack }) {
         lastPushRef.current = t;
         setCurrentTime(t);
       }
+      const lp = loopRef.current;
+      if (lp && lp.b != null && t >= lp.b) { seek(lp.a); }
       if (isSynth() && duration && t >= duration) { finish(); return; }
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
   }
+
+  // Slower or faster without changing the pitch (the browser does the time-stretching).
+  useEffect(() => {
+    const a = audioRef.current;
+    if (a) { a.preservesPitch = true; a.playbackRate = speed; }
+  }, [speed, source, serverAudio]);
+
+  function markLoop() {
+    const t = timeRef.current || 0;
+    if (!loop) setLoop({ a: t, b: null });
+    else if (loop.b == null && t > loop.a + 0.5) setLoop({ a: loop.a, b: t });
+    else setLoop(null);
+  }
+
+  function fullscreen() {
+    const el = stageRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+  }
+
+  const nowChord = useMemo(() => {
+    if (!chords?.length) return null;
+    let lo = 0, hi = chords.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (chords[mid].time <= currentTime) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans < 0 ? null : { name: chords[ans].name, next: chords[ans + 1]?.name };
+  }, [chords, Math.floor(currentTime * 4)]);
 
   // Switch what is heard without losing the place in the song.
   async function changeSource(next) {
@@ -228,6 +264,7 @@ export default function ProjectView({ project, onBack }) {
     const ready = () => {
       a.removeEventListener('loadedmetadata', ready);
       try { a.currentTime = Math.min(t, a.duration || t); } catch {}
+      a.playbackRate = speed;
       if (was) play();
     };
     a.addEventListener('loadedmetadata', ready);
@@ -343,7 +380,7 @@ export default function ProjectView({ project, onBack }) {
         </div>
       )}
       {serverAudio === false && jobId && (
-        <div className="mb-4 rounded-xl border border-edge bg-panel/40 px-4 py-3 text-sm text-muted">
+        <div className="mb-4 rounded-xl border border-edge bg-panel shadow-card px-4 py-3 text-sm text-muted">
           The audio for this project is no longer kept on the server, so only the synth piano can play. The notes, sheet music and MIDI are still here.
         </div>
       )}
@@ -360,19 +397,19 @@ export default function ProjectView({ project, onBack }) {
           {sources.map((x) => (
             <button key={x} onClick={() => changeSource(x)}
               className={`px-3.5 py-1.5 rounded-full text-sm border transition-colors
-                ${source === x ? 'bg-amber text-ink border-amber font-medium' : 'border-edge text-muted hover:text-cream hover:border-amber/40'}`}>
+                ${source === x ? 'bg-amber text-white border-amber font-medium' : 'border-edge text-muted hover:text-cream hover:border-amber/40'}`}>
               {SOURCE_LABEL[x]}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-4 mb-5 rounded-2xl border border-edge bg-panel/40 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-4 mb-5 rounded-2xl border border-edge bg-panel shadow-card px-4 py-3">
         <button onClick={() => skip(-10)} title="Back 10s" className="text-muted hover:text-cream transition-colors p-1.5 shrink-0">
           <Rewind />
         </button>
         <button onClick={playing ? pause : play} disabled={loadingInstrument}
-          className="inline-flex items-center justify-center rounded-full bg-amber text-ink w-11 h-11 hover:bg-[#ffc266] transition-colors shrink-0 disabled:opacity-60">
+          className="inline-flex items-center justify-center rounded-full bg-amber text-white w-11 h-11 hover:bg-amber2 transition-colors shrink-0 disabled:opacity-60">
           {loadingInstrument || (buffering && playing) ? <Spinner /> : playing ? <PauseIcon /> : <PlayIcon />}
         </button>
         <button onClick={() => skip(10)} title="Forward 10s" className="text-muted hover:text-cream transition-colors p-1.5 shrink-0">
@@ -389,8 +426,12 @@ export default function ProjectView({ project, onBack }) {
           onPointerCancel={onScrubEnd}
           className="relative order-last basis-full sm:order-none sm:basis-0 flex-1 h-8 sm:h-6 flex items-center cursor-pointer group touch-none select-none"
         >
-          <div className="h-1.5 w-full rounded-full bg-ink overflow-hidden">
+          <div className="relative h-1.5 w-full rounded-full bg-edge overflow-hidden">
             <div className="h-full bg-amber rounded-full" style={{ width: `${pct}%` }} />
+            {loop && duration > 0 && (
+              <div className="absolute top-0 h-full bg-cream/25"
+                style={{ left: `${(loop.a / duration) * 100}%`, width: `${(((loop.b ?? loop.a) - loop.a) / duration) * 100 || 0.4}%`, minWidth: 3 }} />
+            )}
           </div>
           <div
             className={`absolute rounded-full bg-amber transition-transform ${scrubbing ? 'scale-125' : 'scale-100 group-hover:scale-110'}`}
@@ -399,35 +440,64 @@ export default function ProjectView({ project, onBack }) {
         </div>
 
         <span className="font-mono text-xs text-muted w-11 tabular-nums shrink-0">{fmt(duration)}</span>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} disabled={source === 'synth'}
+            title={source === 'synth' ? 'Speed works on the recorded tracks' : 'Playback speed (pitch stays the same)'}
+            className="press rounded-full border border-edge bg-panel text-cream text-xs font-mono px-2.5 py-1.5 disabled:opacity-40">
+            {[0.5, 0.75, 1, 1.25, 1.5].map((x) => <option key={x} value={x}>{x}×</option>)}
+          </select>
+          <button onClick={markLoop} title="Loop a section: tap at the start, tap again at the end, tap a third time to clear"
+            className={`press rounded-full border text-xs font-mono px-3 py-1.5 ${loop ? 'bg-amber text-white border-amber' : 'border-edge text-muted hover:text-cream'}`}>
+            {!loop ? 'Loop' : loop.b == null ? 'Set end' : 'Loop on'}
+          </button>
+        </div>
       </div>
 
-      <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel/60 border border-edge w-fit max-w-full overflow-x-auto">
+      <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel border border-edge w-fit max-w-full overflow-x-auto">
         {[['keys', 'Falling keys'], ['roll', 'Piano roll'], ['score', 'Sheet music'], ['chords', 'Chords & key']].map(([id, label]) => (
           <button key={id} onClick={() => openView(id)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap
-              ${view === id ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
+              ${view === id ? 'bg-amber text-white' : 'text-muted hover:text-cream'}`}>
             {label}
           </button>
         ))}
       </div>
 
       {visited.keys && (
-        <div className={`rounded-2xl border border-edge bg-panel/40 p-3 ${view === 'keys' ? '' : 'hidden'}`}>
-          <div className="h-[62vh] min-h-[320px] max-h-[560px] w-full rounded-xl overflow-hidden bg-ink">
-            <FallingKeys notes={notes} timeRef={timeRef} playing={playing} />
+        <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'keys' ? 'view-in' : 'hidden'}`}>
+          <div ref={stageRef} className="relative h-[62vh] min-h-[320px] max-h-[560px] w-full rounded-xl overflow-hidden bg-stage">
+            <FallingKeys notes={notes} timeRef={timeRef} playing={playing} hands={hands} labels={labels} />
+            {nowChord && (
+              <div className="absolute top-3 left-3 flex items-baseline gap-2 pointer-events-none select-none">
+                <span key={nowChord.name} className="chord-in font-display text-2xl sm:text-3xl text-white drop-shadow">{nowChord.name}</span>
+                {nowChord.next && <span className="font-mono text-xs text-white/50">next {nowChord.next}</span>}
+              </div>
+            )}
+            <button onClick={fullscreen} title="Full screen"
+              className="press absolute top-3 right-3 rounded-lg bg-white/10 hover:bg-white/20 text-white p-2 backdrop-blur">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
+            </button>
           </div>
-          <p className="text-center font-mono text-xs text-muted pt-3">
-            <span className="text-[hsl(205,68%,58%)]">left hand</span>
-            {' · '}
-            <span className="text-[hsl(150,62%,55%)]">right hand</span>
-            <span className="opacity-50">{'  ·  space to play, ← → to skip'}</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-3">
+            {[['left', 'Left hand', 'hsl(205,68%,50%)'], ['right', 'Right hand', 'hsl(150,62%,38%)']].map(([id, label, color]) => (
+              <button key={id} onClick={() => setHands((h) => ({ ...h, [id]: !h[id] }))}
+                className={`press inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-mono ${hands[id] ? 'border-edge text-cream' : 'border-edge text-muted opacity-50 line-through'}`}>
+                <span className="w-2.5 h-2.5 rounded-full" style={{ background: color }} />{label}
+              </button>
+            ))}
+            <button onClick={() => setLabels((v) => !v)}
+              className={`press rounded-full border px-3 py-1.5 text-xs font-mono ${labels ? 'bg-amber text-white border-amber' : 'border-edge text-muted hover:text-cream'}`}>
+              Note names
+            </button>
+            <span className="hidden sm:inline font-mono text-xs text-muted/70 ml-1">space to play · ← → to skip</span>
+          </div>
         </div>
       )}
 
       {visited.roll && (
-        <div className={`rounded-2xl border border-edge bg-panel/40 p-3 ${view === 'roll' ? '' : 'hidden'}`}>
-          <div className="h-[340px] w-full rounded-xl overflow-hidden bg-ink/60">
+        <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'roll' ? 'view-in' : 'hidden'}`}>
+          <div className="h-[340px] w-full rounded-xl overflow-hidden bg-stage">
             <PianoRoll notes={notes} duration={duration} currentTime={view === 'roll' ? currentTime : -1} />
           </div>
           <p className="text-center font-mono text-xs text-muted pt-3">low → high pitch, left → right time</p>
@@ -435,7 +505,7 @@ export default function ProjectView({ project, onBack }) {
       )}
 
       {visited.score && (
-        <div className={`rounded-2xl border border-edge bg-panel/40 p-3 ${view === 'score' ? '' : 'hidden'}`}>
+        <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'score' ? 'view-in' : 'hidden'}`}>
           {musicxml && serverAudio && project.scorePages?.wide && !pagesGone ? (
             <ScorePages jobId={jobId} pages={project.scorePages} title={name} measures={project.measures}
               currentTime={currentTime} follow={playing} active={view === 'score'} onMissing={() => setPagesGone(true)} />
@@ -449,7 +519,7 @@ export default function ProjectView({ project, onBack }) {
       )}
 
       {visited.chords && (
-        <div className={`rounded-2xl border border-edge bg-panel/40 p-6 ${view === 'chords' ? '' : 'hidden'}`}>
+        <div className={`rounded-2xl border border-edge bg-panel shadow-card p-6 ${view === 'chords' ? 'view-in' : 'hidden'}`}>
           <div className="mb-5 flex gap-10 flex-wrap">
             <div>
               <p className="text-muted text-xs font-mono uppercase tracking-wider mb-1">Key</p>
@@ -470,7 +540,8 @@ export default function ProjectView({ project, onBack }) {
           <div className="max-h-[300px] overflow-auto pr-2">
             <div className="flex flex-wrap gap-2">
               {dedupedChords.map((c, i) => (
-                <span key={i} className="inline-flex items-center gap-2 rounded-lg border border-edge bg-ink/50 px-3 py-1.5 text-sm">
+                <span key={i} onClick={() => seek(c.time)}
+                  className={`press cursor-pointer inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${currentTime >= c.time && (dedupedChords[i + 1] ? currentTime < dedupedChords[i + 1].time : true) && currentTime > 0 ? 'border-amber bg-amber/10' : 'border-edge bg-ink'}`}>
                   <span className="font-mono text-muted text-xs">{fmt(c.time)}</span>
                   <span className="text-cream">{c.name}</span>
                 </span>

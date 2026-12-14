@@ -9,6 +9,7 @@ const SPLIT = 60;      // middle C: below = left hand (blue), above = right hand
 
 const WHITE = new Set([0, 2, 4, 5, 7, 9, 11]);
 const isWhite = (m) => WHITE.has(((m % 12) + 12) % 12);
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 function buildKeyMap(width) {
   const whites = [];
@@ -60,14 +61,20 @@ function roundRect(ctx, x, y, w, h, r) {
  *   notes    [{midi, time, duration, velocity}] sorted by time
  *   timeRef  ref whose .current is the live transport time in seconds
  *   playing  bool (only used to decide whether to skip redraws)
+ *   hands    { left, right } which hands to show (default both)
+ *   labels   bool: write the note name on each falling note
  */
-export default function FallingKeys({ notes, timeRef, playing }) {
+export default function FallingKeys({ notes, timeRef, playing, hands, labels }) {
   const canvasRef = useRef(null);
   const rafRef = useRef(0);
   const kbRef = useRef(null);      // offscreen prerendered keyboard
   const keyMapRef = useRef(null);
   const lastTRef = useRef(-1);
   const sizeRef = useRef({ w: 0, h: 0 });
+  const optsRef = useRef({ hands, labels });
+  const sparksRef = useRef([]);
+  const prevTRef = useRef(0);
+  optsRef.current = { hands, labels };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -154,6 +161,11 @@ export default function FallingKeys({ notes, timeRef, playing }) {
       }
 
       // ---- visible notes only (culled) ----
+      const { hands: hs, labels: showLabels } = optsRef.current;
+      const showL = hs ? hs.left : true, showR = hs ? hs.right : true;
+      const prev = prevTRef.current;
+      const stepped = now > prev && now - prev < 0.25;   // normal playback, not a seek
+      const sparks = sparksRef.current;
       const active = new Map(); // midi -> velocity, for key highlight
       const strikes = [];
       let i = lowerBound(notes, now - maxDur);
@@ -165,6 +177,7 @@ export default function FallingKeys({ notes, timeRef, playing }) {
 
         const k = map.get(n.midi);
         if (!k) continue;
+        if (n.midi >= SPLIT ? showR === false : showL === false) continue;
 
         const yBottom = kbTop - (n.time - now) * pxPerSec;
         const height = Math.max(4, n.duration * pxPerSec);
@@ -175,6 +188,12 @@ export default function FallingKeys({ notes, timeRef, playing }) {
         const isOn = n.time <= now && now <= n.time + n.duration;
         if (isOn) active.set(n.midi, n.velocity || 0.7);
         if (Math.abs(n.time - now) < 0.09) strikes.push(k);
+        if (stepped && n.time > prev && n.time <= now && sparks.length < 240) {
+          const hue = n.midi >= SPLIT ? 150 : 205;
+          for (let q = 0; q < 5; q++) {
+            sparks.push({ x: k.x + k.w / 2, y: kbTop, vx: (Math.random() - 0.5) * 90, vy: -60 - Math.random() * 110, born: now, hue });
+          }
+        }
 
         const light = 46 + (n.velocity || 0.6) * 16;
         const clippedTop = Math.max(yTop, -20);
@@ -197,6 +216,35 @@ export default function FallingKeys({ notes, timeRef, playing }) {
         }
       }
       ctx.shadowBlur = 0;
+
+      // note names, on notes wide and tall enough to hold them
+      if (showLabels) {
+        ctx.font = '600 10px "Hanken Grotesk", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(8,12,16,0.85)';
+        for (let j = lowerBound(notes, now - maxDur); j < notes.length; j++) {
+          const n = notes[j];
+          if (n.time > horizon) break;
+          const k = map.get(n.midi);
+          if (!k || k.w < 11) continue;
+          if (n.midi >= SPLIT ? showR === false : showL === false) continue;
+          const yb = kbTop - (n.time - now) * pxPerSec;
+          const hgt = Math.max(4, n.duration * pxPerSec);
+          if (hgt < 16 || yb < 14 || yb - 5 > kbTop) continue;
+          ctx.fillText(NAMES[n.midi % 12], k.x + k.w / 2, Math.min(yb, kbTop) - 5);
+        }
+      }
+
+      // sparks thrown up where notes land
+      for (let q = sparks.length - 1; q >= 0; q--) {
+        const sp = sparks[q];
+        const age = now - sp.born;
+        if (age < 0 || age > 0.45) { sparks.splice(q, 1); continue; }
+        const a = 1 - age / 0.45;
+        ctx.fillStyle = `hsla(${sp.hue}, 80%, 72%, ${a})`;
+        ctx.fillRect(sp.x + sp.vx * age, sp.y + sp.vy * age + 160 * age * age, 2.2, 2.2);
+      }
+      prevTRef.current = now;
 
       // ---- keyboard ----
       ctx.drawImage(kbRef.current, 0, kbTop, w, KEY_H);
@@ -242,6 +290,9 @@ export default function FallingKeys({ notes, timeRef, playing }) {
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
   }, [notes, timeRef]);
+
+  // a changed option shows at once, even while paused
+  useEffect(() => { lastTRef.current = -1; }, [hands?.left, hands?.right, labels]);
 
   return <canvas ref={canvasRef} className="w-full h-full block" />;
 }

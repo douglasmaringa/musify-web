@@ -137,8 +137,10 @@ def _split(workers: int):
 
 
 SEP_WORKERS = int(os.environ.get("MUSIFY_SEP_WORKERS", "0"))
-TX_WORKERS = int(os.environ.get("MUSIFY_TX_WORKERS", "1"))
-TX_BATCH = int(os.environ.get("MUSIFY_TX_BATCH", "4"))
+# Measured on the 8-core server (api/bench.py, 60 s of audio): one window per lane on 8 lanes took 14.5 s,
+# against 22 s for the library's own one-at-a-time loop. Separation was fastest on a single shared pool.
+TX_WORKERS = int(os.environ.get("MUSIFY_TX_WORKERS", str(min(8, os.cpu_count() or 1))))
+TX_BATCH = int(os.environ.get("MUSIFY_TX_BATCH", "1"))
 
 
 def separate(wav: np.ndarray, on_progress=None, workers: int | None = None) -> dict[str, np.ndarray]:

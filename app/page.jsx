@@ -220,10 +220,10 @@ export default function Home() {
       <header className="rise mb-2">
         <button
           onClick={goHome}
-          className="flex items-center gap-3 text-amber/90 text-xs font-mono uppercase tracking-[0.25em] mb-4 hover:text-amber transition-colors"
+          className="flex items-center gap-3 text-amber text-xs font-mono uppercase tracking-[0.25em] mb-4 hover:text-amber transition-colors"
         >
-          <span className="w-2 h-2 rounded-full bg-amber inline-block" />
-          Musify Engine
+          <span className="w-2 h-2 rounded-full bg-amber inline-block pulse-dot" />
+          Musify
         </button>
         {screen !== 'project' && (
           <>
@@ -256,12 +256,12 @@ export default function Home() {
             <BackIcon /> All projects
           </button>
 
-          <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel/60 border border-edge w-fit max-w-full">
+          <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel border border-edge w-fit max-w-full">
             {[['auto', 'Full song', 'isolate the piano first'], ['solo', 'Solo piano', 'skip isolation, faster']].map(([id, label, hint]) => (
               <button key={id} disabled={busy} onClick={() => setMode(id)}
                 className={`px-4 py-2 rounded-full text-sm font-medium transition-colors disabled:opacity-60
-                  ${mode === id ? 'bg-amber text-ink' : 'text-muted hover:text-cream'}`}>
-                {label}<span className={`hidden sm:inline font-normal ${mode === id ? 'text-ink/70' : 'text-muted/70'}`}> · {hint}</span>
+                  ${mode === id ? 'bg-amber text-white' : 'text-muted hover:text-cream'}`}>
+                {label}<span className={`hidden sm:inline font-normal ${mode === id ? 'text-white/80' : 'text-muted/70'}`}> · {hint}</span>
               </button>
             ))}
           </div>
@@ -272,11 +272,11 @@ export default function Home() {
             onDrop={onDrop}
             onClick={() => !busy && inputRef.current?.click()}
             className={`rise cursor-pointer rounded-2xl border transition-all duration-300 px-8 py-16 text-center
-              ${dragOver ? 'border-amber bg-amber/[0.06] scale-[1.01]' : 'border-edge bg-panel/60 hover:border-amber/40'}`}
+              ${dragOver ? 'border-amber bg-amber/[0.06] scale-[1.01]' : 'border-dashed border-edge bg-panel hover:border-amber/50'}`}
           >
             <input ref={inputRef} type="file" accept="audio/*,video/*" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
-            <div className="mx-auto w-14 h-14 rounded-full border border-edge flex items-center justify-center mb-5 bg-ink/40">
+            <div className="mx-auto w-14 h-14 rounded-full border border-edge flex items-center justify-center mb-5 bg-ink">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-amber">
                 <path d="M12 16V4m0 0l-4 4m4-4l4 4" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="M4 18v1a2 2 0 002 2h12a2 2 0 002-2v-1" strokeLinecap="round" />
@@ -287,7 +287,7 @@ export default function Home() {
           </div>
 
           {(busy || stage === 'error') && (
-            <div className="rise mt-6 rounded-2xl border border-edge bg-panel/60 p-6">
+            <div className="rise mt-6 rounded-2xl border border-edge bg-panel p-6">
               {stage === 'error' ? (
                 <div>
                   <p className="text-amber2 font-medium mb-1">Something went wrong</p>

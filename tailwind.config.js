@@ -9,9 +9,12 @@ module.exports = {
         mono: ['"IBM Plex Mono"', 'monospace'],
       },
       colors: {
-        ink: '#0b0b10', panel: '#13131c', edge: '#23232f',
-        amber: '#f5b14c', amber2: '#e8893b', cream: '#ece6d8', muted: '#8a8698',
+        // Light theme. The names are kept from the first version: ink is the page, cream is the text.
+        ink: '#f6f4ef', panel: '#ffffff', edge: '#e3dfd6',
+        amber: '#d9480f', amber2: '#b93a0a', cream: '#1c1a22', muted: '#726d7d',
+        stage: '#0d0d13',
       },
+      boxShadow: { card: '0 1px 2px rgba(28,26,34,0.04), 0 8px 24px -12px rgba(28,26,34,0.12)' },
     },
   },
   plugins: [],

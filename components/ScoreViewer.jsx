@@ -124,7 +124,7 @@ export default function ScoreViewer({ xml, title, measures, currentTime, follow 
           Print / save as PDF
         </button>
       </div>
-      <div ref={scrollRef} className="bg-cream rounded-xl p-2 sm:p-4 overflow-auto" style={{ maxHeight: '70vh' }}>
+      <div ref={scrollRef} className="rounded-xl border border-edge bg-[#fffdf8] p-2 sm:p-4 overflow-auto" style={{ maxHeight: '70vh' }}>
         {!ready && xml && <p className="text-[#555] text-sm font-mono p-4">Drawing the score…</p>}
         <div ref={hostRef} />
       </div>

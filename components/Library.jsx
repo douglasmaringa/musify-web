@@ -29,10 +29,10 @@ export default function Library({ items, opening, onOpen }) {
               key={j.id}
               disabled={!done || !!opening}
               onClick={() => onOpen(j)}
-              className={`text-left rounded-2xl border border-edge bg-panel/40 px-5 py-4 flex items-center gap-4 transition-colors
+              className={`text-left rounded-2xl border border-edge bg-panel shadow-card px-5 py-4 flex items-center gap-4 lift press
                 ${done ? 'hover:border-amber/40 cursor-pointer' : 'opacity-70 cursor-default'}`}
             >
-              <div className="w-11 h-11 rounded-xl bg-ink/60 border border-edge flex items-center justify-center shrink-0 text-amber">
+              <div className="w-11 h-11 rounded-xl bg-ink border border-edge flex items-center justify-center shrink-0 text-amber">
                 {opening === j.id ? <Spinner /> : <PlayIcon />}
               </div>
               <div className="min-w-0 flex-1">
