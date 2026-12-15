@@ -170,6 +170,9 @@ export default function Home() {
     setFileName(file.name);
     setProgress(0);
     setStage('uploading');
+    // What kind of file people bring, and what goes wrong, so a failed upload is never a mystery.
+    const kind = `${(file.name.split('.').pop() || '?').toLowerCase().slice(0, 6)} ${Math.round(file.size / 1048576)}MB`;
+    track('upload_start', { detail: kind });
 
     try {
       const jobId = await createJob(file, mode, setProgress);
@@ -192,6 +195,7 @@ export default function Home() {
       if (e.needsPack) { setStage('idle'); return; }
       setStage('error');
       setErrorMsg(e.message || 'Something went wrong');
+      track('upload_error', { detail: `${kind}: ${(e.message || 'unknown').slice(0, 70)}` });
     }
   }
 
@@ -206,6 +210,7 @@ export default function Home() {
       if (j.status === 'error') {
         setStage('error');
         setErrorMsg(j.error || 'Processing failed');
+        track('upload_error', { detail: `processing: ${(j.error || 'failed').slice(0, 80)}` });
         return null;
       }
       if (j.status === 'done') return j;
@@ -451,7 +456,7 @@ export default function Home() {
             className={`${out && !busy ? 'hidden ' : ''}rise cursor-pointer rounded-2xl border transition-all duration-300 px-8 py-16 text-center
               ${dragOver ? 'border-amber bg-amber/[0.06] scale-[1.01]' : 'border-dashed border-edge bg-panel hover:border-amber/50'}`}
           >
-            <input ref={inputRef} type="file" accept="audio/*,video/*" className="hidden"
+            <input ref={inputRef} type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.wma,.aiff,.aif,.amr,.caf,.mka,.ac3,.mp4,.m4v,.mov,.webm,.mkv,.avi,.wmv,.3gp,.flv,.mpg,.mpeg,.ts" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }} />
             <div className="mx-auto w-14 h-14 rounded-full border border-edge flex items-center justify-center mb-5 bg-ink">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-amber">
@@ -460,7 +465,7 @@ export default function Home() {
               </svg>
             </div>
             <p className="font-display text-xl mb-1">{busy ? 'Working on it…' : mode === 'auto' ? 'Drop a song or video here' : 'Drop a piano recording here'}</p>
-            <p className="text-muted text-sm break-all">{busy ? fileName : 'or tap to choose a file · MP3, WAV, M4A, MP4, MOV and more · up to 200 MB, 12 minutes'}</p>
+            <p className="text-muted text-sm break-all">{busy ? fileName : 'or tap to choose a file · any sound or video file works: MP3, M4A, WAV, FLAC, MP4, MOV, a voice memo, a screen recording · up to 200 MB, 12 minutes'}</p>
           </div>
 
           {(busy || stage === 'error') && (

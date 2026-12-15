@@ -190,6 +190,8 @@ def stats() -> dict:
     what they use and which page they were on. Rows written before robots were filtered out carry no place and are left out."""
     counts: dict[str, set] = {}
     why: dict[str, int] = {}
+    kinds: dict[str, int] = {}
+    problems: list = []
     splits: dict[str, dict[str, set]] = {"src": {}, "tz": {}, "dev": {}, "path": {}}
     by_src: dict[str, dict[str, set]] = {}
     try:
@@ -199,6 +201,11 @@ def stats() -> dict:
                 continue
             who = r.get("who")
             counts.setdefault(r["e"], set()).add(who)
+            if r["e"] == "upload_start":
+                ext = (r.get("detail") or "?").split(" ")[0]
+                kinds[ext] = kinds.get(ext, 0) + 1
+            if r["e"] == "upload_error":
+                problems.append({"at": r.get("at"), "dev": r.get("dev"), "what": r.get("detail")})
             if r["e"] == "survey":
                 why[r.get("detail") or "?"] = why.get(r.get("detail") or "?", 0) + 1
             by_src.setdefault(r.get("src") or "direct", {}).setdefault(r["e"], set()).add(who)
@@ -222,5 +229,5 @@ def stats() -> dict:
     return {"people": {k: len(v) for k, v in counts.items()},
             "by_source": {s: {k: len(v) for k, v in e.items()} for s, e in by_src.items()},
             "by_time_zone": top(splits["tz"]), "by_device": top(splits["dev"]), "by_page": top(splits["path"]),
-            "what_stopped_people": why, "reports": [{"at": r.get("at"), "text": r.get("text"), "path": r.get("path"), "dev": r.get("dev")} for r in reports],
+            "what_stopped_people": why, "upload_file_types": kinds, "upload_problems": problems[-50:], "reports": [{"at": r.get("at"), "text": r.get("text"), "path": r.get("path"), "dev": r.get("dev")} for r in reports],
             "purchases": n, "revenue_cents": cents, "payments": payments()}

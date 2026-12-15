@@ -56,11 +56,14 @@ def decode(path: Path) -> np.ndarray:
         raw = _run([ffmpeg_bin(), "-nostdin", "-v", "error", "-i", str(path), "-vn", "-map", "0:a:0",
                     "-t", str(MAX_SECONDS + 5), "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"]).stdout
     except subprocess.CalledProcessError as e:
-        msg = (e.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-1:] or [""]
-        raise JobError("This file has no audio that could be read. " + msg[0][:160])
+        msg = (e.stderr or b"").decode("utf-8", "replace")
+        if "does not contain any stream" in msg or "matches no streams" in msg or "Output file" in msg or "output files" in msg:
+            raise JobError("This video has no sound in it, so there is nothing to make a lesson from. Please choose one with music.")
+        raise JobError("We could not read this file. It may be damaged, protected (bought music is sometimes locked), "
+                       "or not a sound or video file. MP3, M4A, WAV, MP4 and MOV always work.")
     wav = np.frombuffer(raw, dtype=np.float32)
     if wav.size < SR:  # under half a second of stereo
-        raise JobError("This file has no audio track, or it is too short.")
+        raise JobError("This file is too short, or has no sound in it. Please choose a song of at least a few seconds.")
     return wav[: wav.size // 2 * 2].reshape(-1, 2).T.copy()
 
 

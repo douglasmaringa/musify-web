@@ -242,7 +242,7 @@ async def event(request: Request):
     row["tz"] = re.sub(r"[^A-Za-z0-9_/+-]", "", str(b.get("tz", "")))[:40]
     row["dev"] = b.get("dev") if b.get("dev") in ("phone", "tablet", "computer") else ""
     if b.get("detail"):
-        row["detail"] = re.sub(r"[^a-z_]", "", str(b["detail"]))[:30]
+        row["detail"] = re.sub(r"[^A-Za-z0-9_ .:,()-]", "", str(b["detail"]))[:100]
     if b.get("src"):
         row["src"] = re.sub(r"[^A-Za-z0-9_.-]", "", str(b["src"]))[:60]
     shop.log(shop.EVENTS, row)
