@@ -30,7 +30,9 @@ export default function ProjectView({ project, onBack }) {
   const [loadingInstrument, setLoadingInstrument] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   // What is heard: the original, one separated track, or the notes played on a sampled piano.
-  const [source, setSource] = useState(jobId ? 'original' : 'synth');
+  // Written-out lessons have no recording: they are played on the sampled piano.
+  const written = project.transcribedFrom === 'written';
+  const [source, setSource] = useState(jobId && !written ? 'original' : 'synth');
   const [serverAudio, setServerAudio] = useState(jobId ? null : false); // null while checking
   const [buffering, setBuffering] = useState(false);
   const [showDownloads, setShowDownloads] = useState(false);
@@ -113,7 +115,7 @@ export default function ProjectView({ project, onBack }) {
   }, [project.id]);
 
   const sources = useMemo(() => {
-    const list = serverAudio ? SOURCE_ORDER.filter((x) => x === 'original' || stems.includes(x)) : [];
+    const list = serverAudio && !written ? SOURCE_ORDER.filter((x) => x === 'original' || stems.includes(x)) : [];
     return [...list, 'synth'];
   }, [serverAudio, stems.join(',')]);
 
@@ -138,7 +140,7 @@ export default function ProjectView({ project, onBack }) {
     if (!jobId) return;
     let off = false;
     getJob(jobId)
-      .then((j) => { if (!off) { setServerAudio(!!j); if (!j) setSource('synth'); } })
+      .then((j) => { if (!off) { setServerAudio(!!j && !written); if (!j) setSource('synth'); } })
       .catch(() => { if (!off) setServerAudio(true); });
     return () => { off = true; };
   }, [jobId]);
@@ -191,6 +193,14 @@ export default function ProjectView({ project, onBack }) {
   }
 
   async function play() {
+    if (!isSynth()) {
+      // If the recording will not start (it is missing, or the phone refuses it), play the notes on the piano instead
+      // of doing nothing.
+      const a = audioRef.current;
+      let ok = false;
+      if (a) { try { await a.play(); ok = true; } catch {} }
+      if (!ok) { sourceRef.current = 'synth'; setSource('synth'); }
+    }
     if (isSynth()) {
       if (!notes?.length) return;
       let Tone;
@@ -199,10 +209,6 @@ export default function ProjectView({ project, onBack }) {
       setSynthError(false);
       Tone.Transport.seconds = Math.min(timeRef.current, duration || 0);
       Tone.Transport.start();
-    } else {
-      const a = audioRef.current;
-      if (!a) return;
-      try { await a.play(); } catch { return; }
     }
     setPlaying(true);
     tick();
@@ -414,7 +420,7 @@ export default function ProjectView({ project, onBack }) {
 
       <audio
         ref={audioRef}
-        src={serverAudio && jobId ? audioUrl(jobId, 'original') : undefined}
+        src={serverAudio && jobId && !written ? audioUrl(jobId, 'original') : undefined}
         preload="auto"
         onEnded={finish}
         onWaiting={() => setBuffering(true)}

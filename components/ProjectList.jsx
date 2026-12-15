@@ -66,12 +66,12 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
           <p className="text-muted text-sm">Any song or video becomes a step-by-step piano lesson. Your first one is free.</p>
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {projects.map((p) => (
             <div
               key={p.id}
               onClick={() => editingId !== p.id && onOpen(p.id)}
-              className="group cursor-pointer rounded-2xl border border-edge bg-panel shadow-card px-5 py-4 flex items-center gap-5 hover:border-amber/40 lift"
+              className="group min-w-0 cursor-pointer rounded-2xl border border-edge bg-panel shadow-card px-4 sm:px-5 py-4 flex items-center gap-3 sm:gap-5 hover:border-amber/40 lift"
             >
               <div className="w-11 h-11 rounded-xl bg-ink border border-edge flex items-center justify-center shrink-0 text-amber">
                 <NoteIcon />
