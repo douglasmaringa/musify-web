@@ -466,7 +466,7 @@ export default function Home() {
               </svg>
             </div>
             <p className="font-display text-xl mb-1">{busy ? 'Working on it…' : mode === 'auto' ? 'Drop a song or video here' : 'Drop a piano recording here'}</p>
-            <p className="text-muted text-sm break-all">{busy ? fileName : 'or tap to choose a file · any sound or video file works: MP3, M4A, WAV, FLAC, MP4, MOV, a voice memo, a screen recording · up to 200 MB, 12 minutes'}</p>
+            <p className={`text-muted text-sm ${busy ? "break-all" : ""}`}>{busy ? fileName : 'or tap to choose a file · any sound or video file works: MP3, M4A, WAV, FLAC, MP4, MOV, a voice memo, a screen recording · up to 200 MB, 12 minutes'}</p>
           </div>
 
           {!busy && !out && <Recorder disabled={busy} onRecorded={handleFile} />}
