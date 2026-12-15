@@ -186,11 +186,14 @@ def restore(email: str, who: str) -> bool:
 
 def stats() -> dict:
     counts: dict[str, set] = {}
+    why: dict[str, int] = {}
     by_src: dict[str, dict[str, set]] = {}
     try:
         for line in open(EVENTS, encoding="utf-8"):
             r = json.loads(line)
             counts.setdefault(r["e"], set()).add(r.get("who"))
+            if r["e"] == "survey":
+                why[r.get("detail") or "?"] = why.get(r.get("detail") or "?", 0) + 1
             by_src.setdefault(r.get("src") or "direct", {}).setdefault(r["e"], set()).add(r.get("who"))
     except FileNotFoundError:
         pass
@@ -202,4 +205,4 @@ def stats() -> dict:
         pass
     return {"people": {k: len(v) for k, v in counts.items()},
             "by_source": {s: {k: len(v) for k, v in e.items()} for s, e in by_src.items()},
-            "purchases": n, "revenue_cents": cents, "payments": payments()}
+            "what_stopped_people": why, "purchases": n, "revenue_cents": cents, "payments": payments()}

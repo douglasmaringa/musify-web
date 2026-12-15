@@ -106,7 +106,7 @@ export default function Practice({ project, notes }) {
 
   function reset() {
     cancelAnimationFrame(st.current.raf);
-    st.current = { step: 0, pressed: new Set(), played: new Set(), right: 0, wrong: 0, missed: false, last: 0, raf: 0 };
+    st.current = { step: 0, pressed: new Set(), played: new Set(), right: 0, wrong: 0, missed: false, last: 0, raf: 0, slips: {} };
     practiceRef.current.expect = new Set();
     timeRef.current = cur.a;
     setStats({ right: 0, wrong: 0 });
@@ -136,7 +136,9 @@ export default function Practice({ project, notes }) {
     const total = s.right + s.wrong;
     const acc = total ? Math.round((s.right / total) * 100) : 100;
     const L = live.current;
-    setResult({ right: s.right, wrong: s.wrong, acc, listen: L.hand === 'none' });
+    // What a teacher would say next: the notes that went wrong most, by name.
+    const slips = Object.entries(s.slips || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => midiToName(Number(k)).replace(/\d/, ''));
+    setResult({ right: s.right, wrong: s.wrong, acc, listen: L.hand === 'none', slips });
     if (L.g) {
       if (acc >= 80) {
         setProg((old) => {
@@ -161,7 +163,7 @@ export default function Practice({ project, notes }) {
       practiceRef.current.expect = new Set([...next.keys].filter((k) => !s.pressed.has(k)));
     } else if (!L.wait && next && t > next.time + 0.35) {
       // not waiting: a step that went by unplayed counts as missed
-      s.wrong += 1; s.step += 1; s.pressed = new Set();
+      s.wrong += 1; for (const k of next.keys) (s.slips = s.slips || {})[k] = (s.slips[k] || 0) + 1; s.step += 1; s.pressed = new Set();
       setStats({ right: s.right, wrong: s.wrong });
       practiceRef.current.expect = new Set();
     } else if (!L.wait && next && t >= next.time - 0.25) {
@@ -191,7 +193,7 @@ export default function Practice({ project, notes }) {
       s.pressed.add(midi);
       practiceRef.current.flash.set(midi, { ok: true, at: performance.now() });
       if (s.pressed.size === next.keys.size) {
-        if (!s.missed) s.right += 1; else s.wrong += 1;
+        if (!s.missed) s.right += 1; else { s.wrong += 1; for (const k of next.keys) s.slips[k] = (s.slips[k] || 0) + 1; }
         s.missed = false; s.step += 1; s.pressed = new Set();
         practiceRef.current.expect = new Set();
         setStats({ right: s.right, wrong: s.wrong });
@@ -344,6 +346,12 @@ export default function Practice({ project, notes }) {
                       ? `${result.acc}%. ${result.acc >= 98 ? 'Perfect.' : 'Well played.'} On to the next step.`
                       : `${result.right} right, ${result.wrong} missed. You need 80% to move on: go again, slowly.`}
                   </p>
+                  {!result.listen && result.slips && result.slips.length > 0 && (
+                    <p className="text-white/90 text-sm mt-2">
+                      Watch {result.slips.length === 1 ? 'this note' : 'these notes'}: <b>{result.slips.join(', ')}</b>. {result.acc >= 80 ? 'Play it once more to make it clean, or move on.' : 'Look for where they sit on the keyboard before you start.'}
+                    </p>
+                  )}
+                  {!result.listen && result.acc >= 98 && <p className="text-white/90 text-sm mt-2">Every note first time. Your {hand === 'both' ? 'hands are working together' : `${hand} hand knows this part`}.</p>}
                   <div className="flex flex-wrap justify-center gap-2 mt-4">
                     <button onClick={start} className="press rounded-full border border-white/40 px-5 py-2.5 text-sm font-medium">{result.listen ? 'Listen again' : 'Again'}</button>
                     {(result.listen || result.acc >= 80) && (

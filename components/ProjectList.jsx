@@ -46,7 +46,7 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
           onClick={onNew}
           className="inline-flex items-center gap-2 rounded-full bg-amber text-white font-semibold px-5 py-2.5 hover:bg-amber2 transition-colors"
         >
-          <PlusIcon /> New upload
+          <PlusIcon /> Add a song
         </button>
       </div>
 
@@ -62,8 +62,8 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
               <circle cx="18" cy="16" r="3" />
             </svg>
           </div>
-          <p className="font-display text-xl mb-1">Upload your first song</p>
-          <p className="text-muted text-sm">Any song or video becomes isolated tracks, falling keys and sheet music</p>
+          <p className="font-display text-xl mb-1">Add a song you love</p>
+          <p className="text-muted text-sm">Any song or video becomes a step-by-step piano lesson. Your first one is free.</p>
         </div>
       ) : (
         <div className="grid gap-3">

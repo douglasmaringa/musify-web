@@ -231,6 +231,8 @@ async def event(request: Request):
     if not re.match(r"^[a-z_]{2,30}$", name) or not shop.WHO_RE.match(who) or limited(request, "event", 900):
         return {"ok": False}
     row = {"who": who, "e": name}
+    if b.get("detail"):
+        row["detail"] = re.sub(r"[^a-z_]", "", str(b["detail"]))[:30]
     if b.get("src"):
         row["src"] = re.sub(r"[^A-Za-z0-9_.-]", "", str(b["src"]))[:60]
     shop.log(shop.EVENTS, row)

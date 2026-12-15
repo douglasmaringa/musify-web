@@ -357,7 +357,7 @@ def build_score(lines, num: int, tempo_bpm: float, sharps: int, title: str | Non
     return score, total
 
 
-def analyze(note_events, audio: np.ndarray, sr: int, title: str | None = None):
+def analyze(note_events, audio: np.ndarray, sr: int, title: str | None = None, key: tuple | None = None):
     """Everything the app shows besides the raw notes. `audio` is used for beats."""
     tempo, beat_times = detect_beats(audio, sr)
     beats = BeatMap(beat_times)
@@ -372,7 +372,7 @@ def analyze(note_events, audio: np.ndarray, sr: int, title: str | None = None):
     if not evs:
         return result
 
-    tonic, mode = _key_from_histogram(evs)
+    tonic, mode = key or _key_from_histogram(evs)   # a written-out lesson knows its own key
     sharps = _sharps_for(tonic, mode)
     use_flats = sharps < 0
     tonic_name = (FLAT_NAMES if use_flats else SHARP_NAMES)[tonic]

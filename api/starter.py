@@ -10,7 +10,7 @@ import numpy as np
 
 import store
 
-VERSION = 2
+VERSION = 3
 NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 
@@ -49,10 +49,20 @@ ELISE_R = (ELISE_A + "C5:1 r:.5 E4:.5 " + ELISE_A.replace("G#4:.5 B4:.5 | ", "C5
 ELISE_LA = "r:1 | r:3 | A2:.5 E3:.5 A3:.5 r:1.5 | E2:.5 E3:.5 G#3:.5 r:1.5 | "
 ELISE_L = ELISE_LA + "A2:.5 E3:.5 A3:.5 r:.5 " + ELISE_LA + "A2:.5 E3:.5 A3:1"
 
+# Pachelbel's Canon in D, arranged here for two hands: the ground bass, then the two slow lines, then the running one.
+CANON_BASS = "D3+A3:2 A2+E3:2 | B2+F#3:2 F#2+C#3:2 | G2+D3:2 D3+A3:2 | G2+D3:2 A2+E3:2 | "
+CANON_ARP = ("D3:.5 F#3:.5 A3:.5 F#3:.5 A2:.5 C#3:.5 E3:.5 C#3:.5 | B2:.5 D3:.5 F#3:.5 D3:.5 F#2:.5 A2:.5 C#3:.5 A2:.5 | "
+             "G2:.5 B2:.5 D3:.5 B2:.5 D3:.5 F#3:.5 A3:.5 F#3:.5 | G2:.5 B2:.5 D3:.5 B2:.5 A2:.5 C#3:.5 E3:.5 C#3:.5 | ")
+CANON_R = ("r:16 | F#5:2 E5:2 | D5:2 C#5:2 | B4:2 A4:2 | B4:2 C#5:2 | D5:2 C#5:2 | B4:2 A4:2 | G4:2 F#4:2 | G4:2 E4:2 | "
+           "D5:.5 F#5:.5 A5:.5 G5:.5 F#5:.5 D5:.5 F#5:.5 E5:.5 | D5:.5 B4:.5 D5:.5 A4:.5 G4:.5 B4:.5 A4:.5 G4:.5 | "
+           "F#4:.5 D4:.5 E4:.5 C#5:.5 D5:.5 F#5:.5 A5:.5 A4:.5 | B4:.5 G4:.5 A4:.5 F#4:.5 D4:.5 D5:.5 D5:.75 C#5:.25 | D5+F#5:4")
+CANON_L = CANON_BASS + CANON_BASS + CANON_BASS + CANON_ARP + "D3+A3:4"
+
 LESSONS = [
-    ("Twinkle, Twinkle, Little Star", "First lesson · very easy", 96, TWINKLE_R, TWINKLE_L),
-    ("Ode to Joy (Beethoven)", "Easy", 104, ODE_R, ODE_L),
-    ("Für Elise, opening (Beethoven)", "A step up", 120, ELISE_R, ELISE_L),
+    ("Twinkle, Twinkle, Little Star", "First lesson · very easy", 96, TWINKLE_R, TWINKLE_L, (0, "major")),
+    ("Ode to Joy (Beethoven)", "Easy", 104, ODE_R, ODE_L, (0, "major")),
+    ("Canon in D (Pachelbel)", "Showcase · both hands", 66, CANON_R, CANON_L, (2, "major")),
+    ("Für Elise, opening (Beethoven)", "A step up", 120, ELISE_R, ELISE_L, (9, "minor")),
 ]
 
 
@@ -73,14 +83,14 @@ def build():
     import notation
     import pipeline
 
-    for order, (title, level, bpm, right, left) in enumerate(LESSONS):
+    for order, (title, level, bpm, right, left, key) in enumerate(LESSONS):
         job_id = hashlib.md5(f"starter:{VERSION}:{title}".encode()).hexdigest()
         if store.load(job_id):
             continue
         notes = sorted(line(right, bpm, 0.5, 84) + line(left, bpm, 0.5, 62), key=lambda n: (n["onset_time"], n["midi_note"]))
         d = store.JOBS / job_id
         d.mkdir(parents=True, exist_ok=True)
-        analysis = notation.analyze(notes, tone(notes), 22050, title)
+        analysis = notation.analyze(notes, tone(notes), 22050, title, key)
         pipeline.write_midi(notes, [], analysis["tempo"], d / "piano.mid")
         summary = pipeline.write_notation(d, notes, analysis)
         store.save({"id": job_id, "status": "done", "progress": 1.0, "error": None, "title": title, "mode": "solo",

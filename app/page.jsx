@@ -83,6 +83,9 @@ export default function Home() {
   const price = me ? `$${(me.pack_cents / 100).toFixed(2)}` : '';
 
   const inputRef = useRef(null);
+  const screenRef = useRef('home');
+  screenRef.current = screen;
+  const [why, setWhy] = useState(false);
   const elapsedTimer = useRef(null);
 
   const busy = STAGE_ORDER.includes(stage);
@@ -173,10 +176,11 @@ export default function Home() {
       const record = await buildRecord(job, file.name);
       await saveProject(record);
       await refresh();
-      setActive(record);
       setStage('idle');
-      setScreen('project');
       track('song_ready');
+      // Someone practising a lesson while their song was made is told it is ready, not pulled out of the lesson.
+      if (screenRef.current === 'project') setNotice(`"${record.name}" is ready. Go Home and find it under Your songs.`);
+      else { setActive(record); setScreen('project'); }
       loadMe();
     } catch (e) {
       loadMe();
@@ -303,7 +307,12 @@ export default function Home() {
             </p>
             {screen === 'home' && (
               <div className="flex flex-wrap items-center gap-3 mt-6">
-                <button onClick={() => { track('add_song_click'); goNew(); }} className="press rounded-full bg-amber text-white font-medium px-6 py-3">
+                {library && library.find((j) => j.status === 'done') && (
+                  <button onClick={() => { track('hero_start'); openLibrary(library.find((j) => j.status === 'done')); }} className="press rounded-full bg-amber text-white font-medium px-6 py-3">
+                    {opening ? 'Opening…' : 'Start your first lesson'}
+                  </button>
+                )}
+                <button onClick={() => { track('add_song_click'); goNew(); }} className="press rounded-full border border-edge font-medium px-6 py-3">
                   Add your own song
                 </button>
                 {me && <span className="text-muted text-sm font-mono">{me.left > 0 ? `${me.left} ${me.left === 1 ? 'song' : 'songs'} left${me.bought ? '' : ' · free'}` : 'Lessons below are free'}</span>}
@@ -344,7 +353,19 @@ export default function Home() {
                   {payBusy ? 'One moment…' : `Get ${me.pack_songs} songs · ${price}`}
                 </button>
                 <button onClick={() => setShowRestore((v) => !v)} className="text-muted hover:text-cream text-sm underline underline-offset-4">Already paid?</button>
+                <button onClick={() => setWhy(true)} className="text-muted hover:text-cream text-sm underline underline-offset-4">Not now</button>
               </div>
+              {why && (
+                <div className="mt-5 pt-4 border-t border-edge">
+                  <p className="text-sm font-medium mb-3">No problem. What stopped you? One tap helps us improve.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {[['price', 'The price'], ['not_sure', 'Not sure it works on my song'], ['lessons_enough', 'The free lessons are enough'], ['just_looking', 'Just looking']].map(([id, label]) => (
+                      <button key={id} onClick={() => { track('survey', { detail: id }); setWhy(false); setNotice('Thank you. The ready-made lessons stay free.'); goHome(); }}
+                        className="press rounded-full border border-edge px-4 py-2 text-sm hover:border-amber/50">{label}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {!me.payments && <p className="text-muted text-xs mt-3">Payments open soon.</p>}
               {showRestore && (
                 <div className="flex flex-wrap gap-2 mt-4">
@@ -417,8 +438,8 @@ export default function Home() {
                   </div>
                   <p className="text-muted text-xs mt-3">
                     {mode === 'auto'
-                      ? 'A full song takes a few minutes: isolating the piano is the slow part. Keep this page open.'
-                      : 'About a minute for a short piece, a few minutes for a long one. Keep this page open.'}
+                      ? 'A full song takes about 10 minutes: finding the piano in the mix is the slow part. Keep this tab open and try a ready-made lesson below while you wait. We will tell you when your song is ready.'
+                      : 'A few minutes for a solo piano piece. Keep this tab open and try a ready-made lesson below while you wait.'}
                   </p>
                 </div>
               )}
@@ -427,7 +448,7 @@ export default function Home() {
         </section>
       )}
 
-      {screen === 'new' && !busy && <Library items={library} opening={opening} onOpen={openLibrary} />}
+      {screen === 'new' && <Library items={library} opening={opening} onOpen={openLibrary} />}
 
       {screen === 'project' && active && (
         <ProjectView project={active} onBack={goHome} />
