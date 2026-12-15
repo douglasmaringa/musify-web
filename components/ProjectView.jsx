@@ -469,7 +469,7 @@ export default function ProjectView({ project, onBack }) {
           {project.warning}
         </div>
       )}
-      {serverAudio === false && jobId && (
+      {serverAudio === false && jobId && !written && (
         <div className="mb-4 rounded-xl border border-edge bg-panel shadow-card px-4 py-3 text-sm text-muted">
           The audio for this project is no longer kept on the server, so only the synth piano can play. The notes, sheet music and MIDI are still here.
         </div>
@@ -642,7 +642,7 @@ export default function ProjectView({ project, onBack }) {
             <p className="text-muted text-sm p-6 font-mono">No notes were found, so there is no sheet music for this one.</p>
           )}
           <p className="text-muted text-xs mt-3 px-1">
-            Transcribed automatically{project.transcribedFrom && project.transcribedFrom !== 'original' ? ' from the isolated piano' : ''} ({keyName}, {tempo} BPM, {timeSig}). Rhythms are simplified for reading; open the MusicXML in MuseScore to edit.
+            {written ? 'Written out by hand' : 'Transcribed automatically'}{!written && project.transcribedFrom && project.transcribedFrom !== 'original' ? ' from the isolated piano' : ''} ({keyName}, {tempo} BPM, {timeSig}). Rhythms are simplified for reading; open the MusicXML in MuseScore to edit.
           </p>
         </div>
       )}
