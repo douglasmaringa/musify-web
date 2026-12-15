@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;font-family:"Liberation Serif","DejaVu Serif",Georgia,serif;color:#fff}
+body{background:radial-gradient(120% 90% at 20% 10%,#2a1c14 0%,#121016 60%);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:calc(var(--u)*4);padding:calc(var(--u)*6) calc(var(--u)*6) 0}
+.brand{display:flex;align-items:center;gap:calc(var(--u)*1.4);font:600 calc(var(--u)*3) system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#f0733a;margin-bottom:calc(var(--u)*2.6)}
+.brand i{width:calc(var(--u)*1.6);height:calc(var(--u)*1.6);border-radius:50%;background:#e0470f;display:block}
+h1{font-weight:400;font-size:calc(var(--u)*var(--h,8.6));line-height:1.02;margin:0 0 calc(var(--u)*2.4);letter-spacing:-.01em} h1 em{color:#f0733a}
+p{font:500 calc(var(--u)*3.1)/1.35 system-ui,sans-serif;margin:0 0 calc(var(--u)*3.4);color:#cfc8c0}
+.free{display:inline-block;font:700 calc(var(--u)*3.6) system-ui,sans-serif;background:#e0470f;color:#fff;border-radius:999px;padding:calc(var(--u)*1.6) calc(var(--u)*3.4)}
+.url{font:600 calc(var(--u)*2.8) ui-monospace,monospace;color:#9d958c;margin-top:calc(var(--u)*2.6)}
+.phone{align-self:end;width:calc(var(--u)*var(--pw,38));height:calc(var(--u)*var(--ph,76));border:calc(var(--u)*1.1) solid #3a3540;border-bottom:0;border-radius:calc(var(--u)*4.2) calc(var(--u)*4.2) 0 0;overflow:hidden;background:#fff;box-shadow:0 0 calc(var(--u)*8) rgba(224,71,15,.35)}
+.phone img{display:block;width:100%;height:100%;object-fit:cover;object-position:0 var(--oy,0%)}
+.left{padding-bottom:calc(var(--u)*5)}
+body.logo{display:flex;align-items:center;justify-content:center;padding:0;background:#e0470f}
+</style></head><body><div class="left"><div class="brand"><i></i>Playnotos</div><h1 id="h"></h1><p id="s"></p><span class="free" id="b"></span><div class="url">playnotos.com</div></div><div class="phone"><img id="shot"></div>
+<script>
+const q = new URLSearchParams(location.search); const g = (k, d) => q.get(k) || d;
+document.documentElement.style.setProperty('--u', (Math.min(innerWidth, innerHeight * 1.6) / 100) + 'px');
+for (const k of ['hs', 'pw', 'ph', 'oy']) if (q.get(k)) document.body.style.setProperty('--' + (k === 'hs' ? 'h' : k), q.get(k));
+if (q.get('logo')) {
+  document.body.className = 'logo';
+  document.body.innerHTML = `<svg viewBox="0 0 100 100" width="100%" height="100%"><rect width="100" height="100" fill="#e0470f"/>
+  <rect x="24" y="14" width="10" height="26" rx="3" fill="#ffd9c7"/><rect x="45" y="24" width="10" height="34" rx="3" fill="#fff"/><rect x="66" y="10" width="10" height="20" rx="3" fill="#ffd9c7"/>
+  <rect x="14" y="62" width="72" height="26" rx="4" fill="#fff"/><g fill="#1a1410"><rect x="23" y="62" width="6" height="15"/><rect x="34" y="62" width="6" height="15"/><rect x="52" y="62" width="6" height="15"/><rect x="63" y="62" width="6" height="15"/><rect x="74" y="62" width="6" height="15"/></g>
+  <g stroke="#1a1410" stroke-width=".6" opacity=".35"><path d="M26 77v11M37 77v11M46 62v26M55 77v11M66 77v11M77 77v11"/></g></svg>`;
+} else {
+  h.innerHTML = g('h', ''); s.textContent = g('s', ''); b.textContent = g('b', 'First lessons free');
+  shot.src = 'file:///home/claude/work/pn-ads/' + g('shot', 'lesson') + '.png';
+}
+</script></body></html>

@@ -19,7 +19,7 @@ export default function Library({ items, opening, onOpen }) {
   return (
     <section className="rise mt-10">
       <h2 className="font-display text-2xl">Start with a lesson</h2>
-      <p className="text-muted text-sm font-mono mt-1 mb-5">Free · tap one, then choose Practise</p>
+      <p className="text-muted text-sm font-mono mt-1 mb-5">Free · tap one to begin</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {items.map((j) => {
           const done = j.status === 'done';

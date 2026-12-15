@@ -18,13 +18,17 @@ const GUIDE = [
 const stars = (acc) => (acc >= 98 ? 3 : acc >= 90 ? 2 : acc >= 80 ? 1 : 0);
 
 // The song cut into short parts along its bar lines (or every eight seconds when there are none).
-function partsFor(measures, duration) {
+function partsFor(measures, duration, notes) {
   const ms = (measures || []).filter((m) => m < duration - 0.2);
   const cuts = [];
   if (ms.length >= PART_BARS * 2) for (let i = 0; i < ms.length; i += PART_BARS) cuts.push(ms[i]);
   else for (let t = 0; t < duration; t += 8) cuts.push(t);
-  if (!cuts.length || cuts[0] > 0.5) cuts.unshift(0);
-  return cuts.map((a, i) => ({ a: Math.max(0, a - 0.05), b: i + 1 < cuts.length ? cuts[i + 1] - 0.05 : duration + 0.5 }));
+  if (!cuts.length) cuts.push(0);
+  cuts[0] = 0;   // whatever comes before the first bar line belongs to the first part
+  const all = cuts.map((a, i) => ({ a: Math.max(0, a - 0.05), b: i + 1 < cuts.length ? cuts[i + 1] - 0.05 : duration + 0.5 }));
+  // a part with nothing to play (a long rest, a silent ending) is not a part of the lesson
+  const full = all.filter((p) => (notes || []).some((n) => n.time >= p.a && n.time < p.b));
+  return full.length ? full : all.slice(0, 1);
 }
 
 /**
@@ -49,7 +53,7 @@ export default function Practice({ project, notes }) {
       const saved = JSON.parse(localStorage.getItem(progKey) || '{}');
       setProg(saved);
       // pick up where the learner left off
-      const ps = partsFor(project.measures, project.duration || 1);
+      const ps = partsFor(project.measures, project.duration || 1, project.notes);
       for (let p = 0; p < ps.length; p++) for (let k = 0; k < GUIDE.length; k++) {
         if (saved[`${p}:${GUIDE[k].id}`] == null) { setPart(p); setGstep(k); return; }
       }
@@ -63,7 +67,7 @@ export default function Practice({ project, notes }) {
   const [midiIn, setMidiIn] = useState(null);      // name of a connected MIDI keyboard
   const [ready, setReady] = useState(false);
 
-  const parts = useMemo(() => partsFor(project.measures, project.duration || 1), [project.id]);
+  const parts = useMemo(() => partsFor(project.measures, project.duration || 1, project.notes), [project.id]);
   const cur = parts[Math.min(part, parts.length - 1)];
   const mine = (n) => hand === 'both' || (hand === 'right' ? n.midi >= SPLIT : hand === 'left' ? n.midi < SPLIT : false);
 
