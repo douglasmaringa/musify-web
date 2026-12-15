@@ -10,6 +10,7 @@ import {
 
 import { reportProblem } from '../lib/api';
 import HeroDemo from '../components/HeroDemo';
+import Recorder from '../components/Recorder';
 import { API, BRAND, createJob, getJob, getLibrary, getMe, track, startCheckout, restorePack, confirmPaid } from '../lib/api';
 
 const STAGE_LABEL = {
@@ -467,6 +468,8 @@ export default function Home() {
             <p className="font-display text-xl mb-1">{busy ? 'Working on it…' : mode === 'auto' ? 'Drop a song or video here' : 'Drop a piano recording here'}</p>
             <p className="text-muted text-sm break-all">{busy ? fileName : 'or tap to choose a file · any sound or video file works: MP3, M4A, WAV, FLAC, MP4, MOV, a voice memo, a screen recording · up to 200 MB, 12 minutes'}</p>
           </div>
+
+          {!busy && !out && <Recorder disabled={busy} onRecorded={handleFile} />}
 
           {(busy || stage === 'error') && (
             <div className="rise mt-6 rounded-2xl border border-edge bg-panel p-6">

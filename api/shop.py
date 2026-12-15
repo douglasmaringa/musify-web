@@ -204,8 +204,8 @@ def stats() -> dict:
             if r["e"] == "upload_start":
                 ext = (r.get("detail") or "?").split(" ")[0]
                 kinds[ext] = kinds.get(ext, 0) + 1
-            if r["e"] == "upload_error":
-                problems.append({"at": r.get("at"), "dev": r.get("dev"), "what": r.get("detail")})
+            if r["e"] in ("upload_error", "record_error"):
+                problems.append({"at": r.get("at"), "dev": r.get("dev"), "what": ("recording: " if r["e"] == "record_error" else "") + (r.get("detail") or "")})
             if r["e"] == "survey":
                 why[r.get("detail") or "?"] = why.get(r.get("detail") or "?", 0) + 1
             by_src.setdefault(r.get("src") or "direct", {}).setdefault(r["e"], set()).add(who)
