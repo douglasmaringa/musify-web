@@ -6,6 +6,7 @@ RUN npm ci --no-audit --no-fund
 COPY app ./app
 COPY components ./components
 COPY lib ./lib
+COPY public ./public
 COPY next.config.js postcss.config.js tailwind.config.js ./
 ARG BASE=
 ENV NEXT_PUBLIC_BASE=$BASE NEXT_PUBLIC_PIANO_BASE=$BASE/salamander/ NEXT_TELEMETRY_DISABLED=1

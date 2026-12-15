@@ -34,6 +34,7 @@ SESSION_RE = re.compile(r"^cs_[A-Za-z0-9_]{10,200}$")
 SHOP = DATA / "shop.json"
 EVENTS = DATA / "events.jsonl"
 PURCHASES = DATA / "purchases.jsonl"
+REPORTS = DATA / "reports.jsonl"
 STATS_KEY = DATA / "stats-key"
 lock = threading.Lock()
 
@@ -185,16 +186,25 @@ def restore(email: str, who: str) -> bool:
 
 
 def stats() -> dict:
+    """What people did, counted as different people per step, and split by where they came from, where they are,
+    what they use and which page they were on. Rows written before robots were filtered out carry no place and are left out."""
     counts: dict[str, set] = {}
     why: dict[str, int] = {}
+    splits: dict[str, dict[str, set]] = {"src": {}, "tz": {}, "dev": {}, "path": {}}
     by_src: dict[str, dict[str, set]] = {}
     try:
         for line in open(EVENTS, encoding="utf-8"):
             r = json.loads(line)
-            counts.setdefault(r["e"], set()).add(r.get("who"))
+            if "tz" not in r and r["e"] not in ("paid", "upload", "checkout_start"):
+                continue
+            who = r.get("who")
+            counts.setdefault(r["e"], set()).add(who)
             if r["e"] == "survey":
                 why[r.get("detail") or "?"] = why.get(r.get("detail") or "?", 0) + 1
-            by_src.setdefault(r.get("src") or "direct", {}).setdefault(r["e"], set()).add(r.get("who"))
+            by_src.setdefault(r.get("src") or "direct", {}).setdefault(r["e"], set()).add(who)
+            for field in ("tz", "dev", "path"):
+                if r.get(field):
+                    splits[field].setdefault(r[field], set()).add(who)
     except FileNotFoundError:
         pass
     cents, n = 0, 0
@@ -203,6 +213,14 @@ def stats() -> dict:
             cents += json.loads(line).get("cents") or 0; n += 1
     except FileNotFoundError:
         pass
+    reports = []
+    try:
+        reports = [json.loads(line) for line in open(REPORTS, encoding="utf-8")][-100:]
+    except FileNotFoundError:
+        pass
+    top = lambda d: dict(sorted(((k, len(v)) for k, v in d.items()), key=lambda kv: -kv[1])[:15])
     return {"people": {k: len(v) for k, v in counts.items()},
             "by_source": {s: {k: len(v) for k, v in e.items()} for s, e in by_src.items()},
-            "what_stopped_people": why, "purchases": n, "revenue_cents": cents, "payments": payments()}
+            "by_time_zone": top(splits["tz"]), "by_device": top(splits["dev"]), "by_page": top(splits["path"]),
+            "what_stopped_people": why, "reports": [{"at": r.get("at"), "text": r.get("text"), "path": r.get("path"), "dev": r.get("dev")} for r in reports],
+            "purchases": n, "revenue_cents": cents, "payments": payments()}

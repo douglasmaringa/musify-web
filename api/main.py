@@ -230,12 +230,37 @@ async def event(request: Request):
     name, who = str(b.get("e", ""))[:30], str(b.get("who", ""))
     if not re.match(r"^[a-z_]{2,30}$", name) or not shop.WHO_RE.match(who) or limited(request, "event", 900):
         return {"ok": False}
+    # Only people count: not link-preview robots, not our own test links, and only once the page has seen a touch,
+    # a scroll or five seconds of being looked at.
+    ua = request.headers.get("user-agent", "")
+    robot = not ua or re.search(r"bot|crawl|spider|preview|facebookexternalhit|facebot|headless|lighthouse|curl|python|whatsapp|slack", ua, re.I)
+    ours = re.match(r"(setup-check|final-check|ad-)", str(b.get("src", "")))
+    if robot or ours or b.get("human") is not True:
+        return {"ok": True}
     row = {"who": who, "e": name}
+    row["path"] = re.sub(r"[^A-Za-z0-9_./-]", "", str(b.get("path", "")))[:60]
+    row["tz"] = re.sub(r"[^A-Za-z0-9_/+-]", "", str(b.get("tz", "")))[:40]
+    row["dev"] = b.get("dev") if b.get("dev") in ("phone", "tablet", "computer") else ""
     if b.get("detail"):
         row["detail"] = re.sub(r"[^a-z_]", "", str(b["detail"]))[:30]
     if b.get("src"):
         row["src"] = re.sub(r"[^A-Za-z0-9_.-]", "", str(b["src"]))[:60]
     shop.log(shop.EVENTS, row)
+    return {"ok": True}
+
+
+@api.post("/report")
+async def report(request: Request):
+    """A visitor's own words about something that went wrong. Kept short, never shown publicly."""
+    try:
+        b = await request.json()
+    except Exception:
+        return err("Bad request.")
+    text = re.sub(r"[\x00-\x1f<>]", " ", str(b.get("text", ""))).strip()[:600]
+    if len(text) >= 3 and not limited(request, "report", 6):
+        shop.log(shop.REPORTS, {"text": text, "path": re.sub(r"[^A-Za-z0-9_./-]", "", str(b.get("path", "")))[:60],
+                                "dev": b.get("dev") if b.get("dev") in ("phone", "tablet", "computer") else "",
+                                "ua": request.headers.get("user-agent", "")[:120]})
     return {"ok": True}
 
 

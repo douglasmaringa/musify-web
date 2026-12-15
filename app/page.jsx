@@ -8,6 +8,7 @@ import {
   newId, nameFromFile,
 } from '../lib/db';
 
+import { reportProblem } from '../lib/api';
 import { API, BRAND, createJob, getJob, getLibrary, getMe, track, startCheckout, restorePack, confirmPaid } from '../lib/api';
 
 const STAGE_LABEL = {
@@ -85,6 +86,9 @@ export default function Home() {
   const inputRef = useRef(null);
   const screenRef = useRef('home');
   screenRef.current = screen;
+  if (typeof window !== 'undefined') window.__screen = screen === 'project' ? 'lesson' : screen === 'new' ? 'add-song' : 'home';
+  const [reporting, setReporting] = useState(false);
+  const [reportText, setReportText] = useState('');
   const [why, setWhy] = useState(false);
   const elapsedTimer = useRef(null);
 
@@ -456,8 +460,17 @@ export default function Home() {
 
       <footer className="mt-16 pt-8 border-t border-edge/60 text-muted text-xs font-mono flex justify-between">
         <span>{BRAND}</span>
-        <span>any song · falling keys · sheet music</span>
+        <button onClick={() => setReporting((v) => !v)} className="underline underline-offset-4 hover:text-cream">Report a problem</button>
       </footer>
+      {reporting && (
+        <div className="mt-4 rounded-2xl border border-edge bg-panel p-4 max-w-xl" style={{ WebkitUserSelect: 'text', userSelect: 'text' }}>
+          <p className="text-sm mb-2">What went wrong or was confusing? No name or email needed.</p>
+          <textarea value={reportText} onChange={(e) => setReportText(e.target.value)} maxLength={600} rows={4}
+            className="w-full rounded-xl border border-edge bg-ink p-3 text-sm" placeholder="For example: the keys made no sound on my phone" />
+          <button disabled={reportText.trim().length < 3} onClick={() => { reportProblem(reportText.trim()); setReportText(''); setReporting(false); setNotice('Thank you. We read every report.'); window.scrollTo(0, 0); }}
+            className="press mt-2 rounded-full bg-amber text-white font-medium px-5 py-2.5 text-sm disabled:opacity-50">Send</button>
+        </div>
+      )}
     </main>
   );
 }
