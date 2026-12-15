@@ -408,7 +408,7 @@ export default function ProjectView({ project, onBack }) {
 
   return (
     <section className="rise mt-8">
-      <button onClick={onBack} className="inline-flex items-center gap-2 text-muted hover:text-cream text-sm mb-6 transition-colors">
+      <button onClick={onBack} className={`inline-flex items-center gap-2 text-muted hover:text-cream text-sm transition-colors ${view === 'practice' ? 'mb-2 sm:mb-6' : 'mb-6'}`}>
         <BackIcon /> Home
       </button>
 
@@ -424,15 +424,15 @@ export default function ProjectView({ project, onBack }) {
         className="hidden"
       />
 
-      <div className="flex items-end justify-between mb-5 flex-wrap gap-3">
+      <div className={`flex items-end justify-between flex-wrap gap-3 ${view === 'practice' ? 'mb-3 sm:mb-5' : 'mb-5'}`}>
         <div className="min-w-0">
-          <h2 className="font-display text-3xl break-words">{name}</h2>
-          <p className="text-muted text-sm font-mono mt-1">
+          <h2 className={`font-display break-words ${view === 'practice' ? 'text-2xl sm:text-3xl' : 'text-3xl'}`}>{name}</h2>
+          <p className={`text-muted text-sm font-mono mt-1 ${view === 'practice' ? 'hidden sm:block' : ''}`}>
             {easy ? `${shown.length} of ${notes.length}` : notes.length} notes · {fmt(duration)}
             {keyName ? ` · ${keyName}` : ''}{tempo ? ` · ${tempo} BPM` : ''}{timeSig ? ` · ${timeSig}` : ''}
           </p>
         </div>
-        <div className="relative">
+        <div className={`relative ${view === 'practice' ? 'hidden sm:block' : ''}`}>
           {serverAudio && jobId && (
             <button onClick={share}
               className="press inline-flex items-center gap-2 rounded-full border border-edge text-cream px-4 py-2.5 hover:border-amber/50 text-sm mr-2">
@@ -558,7 +558,8 @@ export default function ProjectView({ project, onBack }) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 mb-4">
+      <div className="flex flex-col">
+      <div className={`flex flex-wrap items-center gap-3 ${view === 'practice' ? 'order-2 mt-4 sm:order-none sm:mt-0 sm:mb-4' : 'mb-4'}`}>
       <div className="flex gap-1 p-1 rounded-full bg-panel border border-edge w-fit max-w-full overflow-x-auto">
         {[['practice', 'Lesson'], ['keys', 'Watch'], ['score', 'Sheet music'], ['roll', 'Piano roll'], ['chords', 'Chords & key']].map(([id, label]) => (
           <button key={id} onClick={() => openView(id)}
@@ -581,7 +582,8 @@ export default function ProjectView({ project, onBack }) {
       )}
       </div>
 
-      {view === 'practice' && <Practice project={project} notes={shown} />}
+      {view === 'practice' && <div className="order-1 sm:order-none"><Practice project={project} notes={shown} /></div>}
+      </div>
 
       {visited.keys && (
         <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'keys' ? 'view-in' : 'hidden'}`}>

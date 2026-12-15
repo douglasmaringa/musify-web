@@ -50,3 +50,10 @@ body {
 /* Phones: the page never slides sideways, and a held finger never selects text or opens the copy menu on controls. */
 html, body { overflow-x: hidden; max-width: 100%; }
 button, canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+
+/* The moving preview on the home page. */
+@keyframes heroFall { from { transform: translateY(-130px); } to { transform: translateY(330px); } }
+.hero-note { top: 0; animation: heroFall linear infinite; box-shadow: 0 0 14px rgba(255,255,255,0.18); }
+@keyframes heroKey { 0%, 6% { background: #ffb35c; } 12%, 100% { background: transparent; } }
+.hero-key { animation: heroKey linear infinite; }
+@media (prefers-reduced-motion: reduce) { .hero-note, .hero-key { animation: none !important; } }

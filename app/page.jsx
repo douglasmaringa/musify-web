@@ -9,6 +9,7 @@ import {
 } from '../lib/db';
 
 import { reportProblem } from '../lib/api';
+import HeroDemo from '../components/HeroDemo';
 import { API, BRAND, createJob, getJob, getLibrary, getMe, track, startCheckout, restorePack, confirmPaid } from '../lib/api';
 
 const STAGE_LABEL = {
@@ -302,24 +303,49 @@ export default function Home() {
         </button>
         {screen !== 'project' && (
           <>
-            <h1 className="font-display text-5xl md:text-6xl font-600 leading-[0.95] tracking-tight">
-              Learn <span className="italic text-amber">any song</span> on piano
-            </h1>
-            <p className="text-muted mt-4 max-w-xl text-[15px] leading-relaxed">
-              Pick a lesson or add a song you love. {BRAND} finds the piano in it and turns it into a lesson:
-              falling keys that wait for you, one hand at a time, part by part, with the sheet music beside it.
-            </p>
-            {screen === 'home' && (
-              <div className="flex flex-wrap items-center gap-3 mt-6">
-                {library && library.find((j) => j.status === 'done') && (
-                  <button onClick={() => { track('hero_start'); openLibrary(library.find((j) => j.status === 'done')); }} className="press rounded-full bg-amber text-white font-medium px-6 py-3">
-                    {opening ? 'Opening…' : 'Start your first lesson'}
-                  </button>
+            <div className={screen === 'home' ? 'grid gap-8 md:grid-cols-[1.05fr_0.95fr] md:items-center' : ''}>
+              <div>
+                <h1 className="font-display text-[44px] md:text-6xl font-600 leading-[0.98] tracking-tight">
+                  Learn <span className="italic text-amber">any song</span> on piano
+                </h1>
+                <p className="text-muted mt-4 max-w-xl text-[15px] leading-relaxed">
+                  Add a song you love and {BRAND} turns it into a piano lesson: falling keys that wait for you,
+                  one hand at a time, with feedback after every try. No teacher, no sheet music needed.
+                </p>
+                {screen === 'home' && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3 mt-6">
+                      {library && library.find((j) => j.status === 'done') && (
+                        <button onClick={() => { track('hero_start'); openLibrary(library.find((j) => j.status === 'done')); }} className="press rounded-full bg-amber text-white font-medium px-7 py-3.5 text-[17px] shadow-card">
+                          {opening ? 'Opening…' : 'Start your first lesson'}
+                        </button>
+                      )}
+                      <button onClick={() => { track('add_song_click'); goNew(); }} className="press rounded-full border border-edge bg-panel font-medium px-6 py-3.5">
+                        Add your own song
+                      </button>
+                    </div>
+                    <p className="text-muted text-sm mt-3">
+                      Free to start · no account · works on phone, tablet and computer
+                      {me && me.left > 0 ? ` · ${me.left} ${me.left === 1 ? 'song' : 'songs'} of your own ${me.bought ? 'left' : 'free'}` : ''}
+                    </p>
+                  </>
                 )}
-                <button onClick={() => { track('add_song_click'); goNew(); }} className="press rounded-full border border-edge font-medium px-6 py-3">
-                  Add your own song
-                </button>
-                {me && <span className="text-muted text-sm font-mono">{me.left > 0 ? `${me.left} ${me.left === 1 ? 'song' : 'songs'} left${me.bought ? '' : ' · free'}` : 'Lessons below are free'}</span>}
+              </div>
+              {screen === 'home' && <HeroDemo />}
+            </div>
+            {screen === 'home' && (
+              <div className="grid gap-3 sm:grid-cols-3 mt-10">
+                {[['1', 'Pick a song', 'Start with a ready-made lesson, or add any song or video from your device.'],
+                  ['2', 'Follow the keys', 'Each part is taught in four steps: listen, right hand, left hand, then together.'],
+                  ['3', 'Get feedback', 'The lesson waits for you, shows the notes you missed and gives stars when a part is yours.']].map(([n, t, d]) => (
+                  <div key={n} className="rounded-2xl border border-edge bg-panel p-4 sm:p-5 flex sm:block gap-3.5">
+                    <span className="inline-flex shrink-0 w-8 h-8 items-center justify-center rounded-full bg-amber text-white font-medium text-sm">{n}</span>
+                    <div>
+                      <p className="font-display text-xl sm:mt-3 leading-tight">{t}</p>
+                      <p className="text-muted text-sm mt-1 leading-relaxed">{d}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
             {notice && <p className="mt-5 rounded-xl border border-amber/40 bg-amber/[0.07] px-4 py-3 text-sm max-w-xl">{notice}</p>}
@@ -339,6 +365,27 @@ export default function Home() {
         />
       )}
 
+      {screen === 'home' && me && (
+        <section className="mt-12 rounded-3xl border border-edge bg-panel p-6 sm:p-8 grid gap-6 md:grid-cols-2 md:items-center">
+          <div>
+            <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">Simple price</p>
+            <h2 className="font-display text-3xl mt-2">Your first song is free</h2>
+            <p className="text-muted text-sm mt-2 leading-relaxed">
+              After that, a song pack turns {me.pack_songs} more songs of your choice into full lessons for {price}.
+              One payment, no subscription, and the lessons you make are yours to keep.
+            </p>
+          </div>
+          <ul className="text-sm space-y-2.5">
+            {['Any song or video you upload becomes a step-by-step lesson', 'Sheet music and MIDI for every song, ready to download', 'Easy and full versions, slow practice and a wait-for-me mode', 'The ready-made lessons stay free for ever'].map((t) => (
+              <li key={t} className="flex gap-2.5"><span className="text-emerald-600 font-bold">✓</span><span>{t}</span></li>
+            ))}
+            <li className="pt-2">
+              <button onClick={() => { track('add_song_click', { detail: 'price_block' }); goNew(); }} className="press rounded-full bg-amber text-white font-medium px-6 py-3">Add your own song</button>
+            </li>
+          </ul>
+        </section>
+      )}
+
       {screen === 'new' && (
         <section className="mt-10">
           <button onClick={goHome} className="inline-flex items-center gap-2 text-muted hover:text-cream text-sm mb-6 transition-colors">
@@ -347,11 +394,15 @@ export default function Home() {
 
           {out && !busy && (
             <div className="rise mb-6 rounded-2xl border border-amber/50 bg-amber/[0.06] p-6 max-w-xl">
-              <p className="font-display text-2xl">Add {me.pack_songs} more songs for {price}</p>
+              <p className="font-display text-3xl">Turn {me.pack_songs} more songs into lessons</p>
               <p className="text-muted text-sm mt-2 leading-relaxed">
-                You have used your free song. A song pack turns {me.pack_songs} more songs of your choice into lessons.
-                One payment, no subscription. The ready-made lessons stay free.
+                You have used your free song. A song pack is {price}, once: about a dollar a song, far less than one piano lesson.
               </p>
+              <ul className="text-sm space-y-2 mt-4">
+                {['Any ' + me.pack_songs + ' songs or videos you choose', 'A full lesson for each: listen, right hand, left hand, together', 'Sheet music and MIDI to download and keep', 'No subscription. Your lessons do not expire'].map((t) => (
+                  <li key={t} className="flex gap-2.5"><span className="text-emerald-600 font-bold">✓</span><span>{t}</span></li>
+                ))}
+              </ul>
               <div className="flex flex-wrap items-center gap-3 mt-5">
                 <button onClick={buy} disabled={payBusy || !me.payments} className="press rounded-full bg-amber text-white font-medium px-6 py-3 disabled:opacity-60">
                   {payBusy ? 'One moment…' : `Get ${me.pack_songs} songs · ${price}`}

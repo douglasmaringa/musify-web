@@ -303,15 +303,15 @@ export default function Practice({ project, notes }) {
               const got = prog[`${part}:${st0.id}`];
               return (
                 <button key={st0.id} onClick={() => setGstep(k)}
-                  className={`press rounded-xl border px-2 py-2 text-center ${k === gstep ? 'bg-amber text-white border-amber' : got != null ? 'border-emerald-500/60 text-emerald-600' : 'border-edge text-muted'}`}>
-                  <span className="block text-[11px] font-mono opacity-80">Step {k + 1}</span>
+                  className={`press rounded-xl border px-1.5 py-1.5 sm:py-2 text-center ${k === gstep ? 'bg-amber text-white border-amber' : got != null ? 'border-emerald-500/60 text-emerald-600' : 'border-edge text-muted'}`}>
+                  <span className="hidden sm:block text-[11px] font-mono opacity-80">Step {k + 1}</span>
                   <span className="block text-sm font-medium leading-tight">{st0.label}</span>
-                  <span className="block text-xs h-4">{got != null ? (st0.hand === 'none' ? '✓' : '★'.repeat(got) || '✓') : ''}</span>
+                  <span className={`block text-xs sm:h-4 ${got != null ? '' : 'hidden sm:block'}`}>{got != null ? (st0.hand === 'none' ? '✓' : '★'.repeat(got) || '✓') : ''}</span>
                 </button>
               );
             })}
           </div>
-          <p className="text-sm mt-2.5">{g.tip}</p>
+          <p className="text-[13px] sm:text-sm mt-2 leading-snug">{g.tip}</p>
         </div>
       )}
 
@@ -342,7 +342,7 @@ export default function Practice({ project, notes }) {
         ))}
       </div>
 
-      <div className="relative h-[72vh] sm:h-[58vh] min-h-[320px] max-h-[640px] sm:max-h-[560px] w-full rounded-xl overflow-hidden bg-stage">
+      <div className="relative h-[60dvh] sm:h-[58vh] min-h-[320px] max-h-[640px] sm:max-h-[560px] w-full rounded-xl overflow-hidden bg-stage">
         <FallingKeys notes={partNotes} timeRef={timeRef} playing={running} labels range={range}
           hands={{ left: true, right: true }} onKey={press} practiceRef={practiceRef} />
         {running && (

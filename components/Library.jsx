@@ -18,8 +18,8 @@ export default function Library({ items, opening, onOpen }) {
   if (!items || items.length === 0) return null;
   return (
     <section className="rise mt-10">
-      <h2 className="font-display text-2xl">Start with a lesson</h2>
-      <p className="text-muted text-sm font-mono mt-1 mb-5">Free · tap one to begin</p>
+      <h2 className="font-display text-3xl">Start with a lesson</h2>
+      <p className="text-muted text-sm mt-1 mb-5">Four songs, free. Tap one and play along.</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {items.map((j) => {
           const done = j.status === 'done';
@@ -37,8 +37,10 @@ export default function Library({ items, opening, onOpen }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-display text-lg leading-snug line-clamp-2">{j.title}</p>
+                {done && j.level && <span className="inline-block mt-1 mr-2 rounded-full bg-amber/10 text-amber text-[11px] font-medium px-2 py-0.5">{j.level}</span>}
+                {done && <span className="inline-block mt-1 rounded-full bg-emerald-500/10 text-emerald-700 text-[11px] font-medium px-2 py-0.5">Free</span>}
                 <p className="text-muted text-xs font-mono mt-1 sm:truncate">
-                  {done && `${j.level ? j.level + ' · ' : ''}${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}${j.tempo ? ` · ${j.tempo} BPM` : ''}`}
+                  {done && `${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}`}
                   {failed && 'Could not be processed'}
                   {!done && !failed && `${WORKING[j.status] || 'Processing'}${['separating', 'transcribing'].includes(j.status) ? ` ${Math.round((j.progress || 0) * 100)}%` : '…'}`}
                 </p>
