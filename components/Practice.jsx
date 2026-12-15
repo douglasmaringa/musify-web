@@ -100,6 +100,26 @@ export default function Practice({ project, notes }) {
   const live = useRef({});
   live.current = { speed, wait, steps, partNotes, cur, hand, running, g, part, progKey };
 
+  // Phones only let sound start from inside a touch. The sound engine is fetched as the lesson opens, so that the
+  // very first tap can switch it on there and then; "playback" also keeps an iPhone on its main speaker and
+  // sounding with the mute switch on.
+  const toneRef = useRef(null);
+  const loadingRef = useRef(false);
+  useEffect(() => {
+    let off = false;
+    import('tone').then((T) => { if (!off) toneRef.current = T; }).catch(() => {});
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+    return () => { off = true; };
+  }, []);
+  function unlock() {
+    const T = toneRef.current;
+    try { if (T && T.getContext().state !== 'running') T.start(); } catch {}
+    if (!samplerRef.current && !loadingRef.current) {
+      loadingRef.current = true;
+      getPiano().then(({ sampler }) => { samplerRef.current = sampler; }).catch(() => { loadingRef.current = false; });
+    }
+  }
+
   function sound(midi, dur = 0.6, vel = 0.8) {
     const s = samplerRef.current;
     if (!s) return;
@@ -118,6 +138,7 @@ export default function Practice({ project, notes }) {
   useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
 
   async function start() {
+    unlock();
     setResult(null);
     if (!samplerRef.current) {
       try { samplerRef.current = (await getPiano()).sampler; } catch {}
@@ -186,6 +207,7 @@ export default function Practice({ project, notes }) {
   }
 
   function press(midi) {
+    unlock();
     sound(midi);
     const s = st.current, L = live.current;
     if (!L.running) return;
@@ -260,7 +282,7 @@ export default function Practice({ project, notes }) {
   );
 
   return (
-    <div className="rounded-2xl border border-edge bg-panel shadow-card p-2 sm:p-3 select-none" style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}>
+    <div className="rounded-2xl border border-edge bg-panel shadow-card p-2 sm:p-3 select-none" onTouchEnd={unlock} onClick={unlock} style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
         <div className="flex p-1 rounded-full bg-ink border border-edge">
           <Pill on={guided} onClick={() => setGuided(true)}>Lesson</Pill>
