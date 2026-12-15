@@ -31,7 +31,15 @@ if [ -n "$KEY" ]; then
   mv "$ENVF.new" "$ENVF"; chmod 600 "$ENVF"
 fi
 IP=$(curl -4 -s --max-time 10 https://ifconfig.me || hostname -I | awk '{print $1}')
-SITE=$(cat /etc/piano.site 2>/dev/null || echo "${IP//./-}.sslip.io")
+# The names this server answers to: the domain (once its DNS points here) and always the address-based name.
+DOMAIN=$(cat "$REL/deploy/domain" 2>/dev/null | tr -d ' \n' || true)
+SITE="${IP//./-}.sslip.io"
+NAMES="$SITE"
+if [ -n "$DOMAIN" ] && [ "$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')" = "$IP" ]; then
+  NAMES="$DOMAIN, www.$DOMAIN, $SITE"; SITE="$DOMAIN"
+elif [ -n "$DOMAIN" ]; then
+  echo "Note: $DOMAIN does not point at $IP yet. Serving the address-based name for now; run deploy again later."
+fi
 echo "Address: https://$SITE"
 
 echo "== Code =="
@@ -63,7 +71,7 @@ fi
 
 echo "== Web server =="
 cat > /etc/caddy/Caddyfile <<CADDY
-$SITE {
+$NAMES {
 	encode zstd gzip
 	request_body {
 		max_size 210MB

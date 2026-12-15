@@ -8,6 +8,15 @@ const SPLIT = 60;          // middle C divides the hands, as in the falling keys
 const CHORD = 0.06;        // notes this close together are pressed as one step
 const PART_BARS = 4;       // a part is four bars: short enough to learn in one go
 
+// A lesson takes each part through four steps. A step is passed at 80% or better.
+const GUIDE = [
+  { id: 'listen', label: 'Listen', hand: 'none', speed: 1, tip: 'First, watch and listen to this part.' },
+  { id: 'right', label: 'Right hand', hand: 'right', speed: 0.6, tip: 'Your turn: right hand only, slowly. The song waits for you.' },
+  { id: 'left', label: 'Left hand', hand: 'left', speed: 0.6, tip: 'Now the left hand on its own. Take your time.' },
+  { id: 'both', label: 'Together', hand: 'both', speed: 0.75, tip: 'Put both hands together.' },
+];
+const stars = (acc) => (acc >= 98 ? 3 : acc >= 90 ? 2 : acc >= 80 ? 1 : 0);
+
 // The song cut into short parts along its bar lines (or every eight seconds when there are none).
 function partsFor(measures, duration) {
   const ms = (measures || []).filter((m) => m < duration - 0.2);
@@ -24,9 +33,28 @@ function partsFor(measures, duration) {
  * props: project (notes, measures, duration, name, jobId), notes (the notes to practise: full or easy)
  */
 export default function Practice({ project, notes }) {
-  const [hand, setHand] = useState('right');       // right | left | both
-  const [speed, setSpeed] = useState(0.75);
-  const [wait, setWait] = useState(true);
+  const [guided, setGuided] = useState(true);      // the lesson path, or free practice
+  const [gstep, setGstep] = useState(0);
+  const [prog, setProg] = useState({});            // "part:step" -> stars earned, kept on this device
+  const [freeHand, setHand] = useState('right');   // right | left | both
+  const [freeSpeed, setSpeed] = useState(0.75);
+  const [freeWait, setWait] = useState(true);
+  const g = guided ? GUIDE[gstep] : null;
+  const hand = g ? g.hand : freeHand;
+  const speed = g ? g.speed : freeSpeed;
+  const wait = g ? true : freeWait;
+  const progKey = `lesson.${project.jobId || project.id}`;
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(progKey) || '{}');
+      setProg(saved);
+      // pick up where the learner left off
+      const ps = partsFor(project.measures, project.duration || 1);
+      for (let p = 0; p < ps.length; p++) for (let k = 0; k < GUIDE.length; k++) {
+        if (saved[`${p}:${GUIDE[k].id}`] == null) { setPart(p); setGstep(k); return; }
+      }
+    } catch {}
+  }, [project.id]);
   const [part, setPart] = useState(0);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);      // { right, wrong } when a part is finished
@@ -37,7 +65,7 @@ export default function Practice({ project, notes }) {
 
   const parts = useMemo(() => partsFor(project.measures, project.duration || 1), [project.id]);
   const cur = parts[Math.min(part, parts.length - 1)];
-  const mine = (n) => hand === 'both' || (hand === 'right' ? n.midi >= SPLIT : n.midi < SPLIT);
+  const mine = (n) => hand === 'both' || (hand === 'right' ? n.midi >= SPLIT : hand === 'left' ? n.midi < SPLIT : false);
 
   // The steps of this part: each is the set of keys to press together.
   const { partNotes, steps, range } = useMemo(() => {
@@ -50,20 +78,21 @@ export default function Practice({ project, notes }) {
       else st.push({ time: n.time, keys: new Set([n.midi]) });
     }
     // Keys as large as the part allows: two octaves or more around the notes being practised.
-    const use = pn.filter(mine);
+    const use = hand === 'none' ? pn : pn.filter(mine);
     let lo = 60, hi = 72;
     if (use.length) { lo = Math.min(...use.map((n) => n.midi)); hi = Math.max(...use.map((n) => n.midi)); }
     lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12 - 1;
     while (hi - lo < 23) { if (hi < 96) hi += 12; else lo -= 12; }
     return { partNotes: pn, steps: st, range: [Math.max(21, lo), Math.min(108, hi)] };
   }, [notes, part, hand, project.id]);
+  const handNotes = (h) => notes.some((n) => n.time >= cur.a && n.time < cur.b && (h === 'right' ? n.midi >= SPLIT : n.midi < SPLIT));
 
   const timeRef = useRef(cur.a);
   const practiceRef = useRef({ expect: new Set(), flash: new Map() });
   const st = useRef({ step: 0, pressed: new Set(), played: new Set(), right: 0, wrong: 0, missed: false, last: 0, raf: 0 });
   const samplerRef = useRef(null);
   const live = useRef({});
-  live.current = { speed, wait, steps, partNotes, cur, hand, running };
+  live.current = { speed, wait, steps, partNotes, cur, hand, running, g, part, progKey };
 
   function sound(midi, dur = 0.6, vel = 0.8) {
     const s = samplerRef.current;
@@ -79,7 +108,7 @@ export default function Practice({ project, notes }) {
     setStats({ right: 0, wrong: 0 });
     setRunning(false);
   }
-  useEffect(() => { reset(); setResult(null); }, [part, hand, notes]);
+  useEffect(() => { reset(); setResult(null); }, [part, hand, notes, guided, gstep]);
   useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
 
   async function start() {
@@ -90,7 +119,7 @@ export default function Practice({ project, notes }) {
     setReady(true);
     reset();
     setRunning(true);
-    track('practice_start', { part, hand });
+    track('practice_start');
     st.current.last = performance.now();
     st.current.raf = requestAnimationFrame(frame);
   }
@@ -102,9 +131,19 @@ export default function Practice({ project, notes }) {
     setRunning(false);
     const total = s.right + s.wrong;
     const acc = total ? Math.round((s.right / total) * 100) : 100;
-    setResult({ right: s.right, wrong: s.wrong, acc });
-    setBest((b) => ({ ...b, [part]: Math.max(b[part] || 0, acc) }));
-    track('practice_done', { part, hand, acc });
+    const L = live.current;
+    setResult({ right: s.right, wrong: s.wrong, acc, listen: L.hand === 'none' });
+    if (L.g) {
+      if (acc >= 80) {
+        setProg((old) => {
+          const key = `${L.part}:${L.g.id}`;
+          const next = { ...old, [key]: Math.max(old[key] || 0, L.hand === 'none' ? 3 : stars(acc)) };
+          try { localStorage.setItem(L.progKey, JSON.stringify(next)); } catch {}
+          return next;
+        });
+      }
+    } else setBest((b) => ({ ...b, [L.part]: Math.max(b[L.part] || 0, acc) }));
+    track('practice_done');
   }
 
   function frame(nowMs) {
@@ -129,8 +168,8 @@ export default function Practice({ project, notes }) {
       if (n.time > t) break;
       if (s.played.has(n)) continue;
       s.played.add(n);
-      const isMine = L.hand === 'both' || (L.hand === 'right' ? n.midi >= SPLIT : n.midi < SPLIT);
-      if (!isMine) sound(n.midi, n.duration / L.speed, (n.velocity || 0.7) * 0.6);
+      const isMine = L.hand === 'both' || (L.hand === 'right' ? n.midi >= SPLIT : L.hand === 'left' ? n.midi < SPLIT : false);
+      if (!isMine) sound(n.midi, n.duration / L.speed, (n.velocity || 0.7) * (L.hand === 'none' ? 1 : 0.6));
     }
     timeRef.current = t;
     if (!next && t >= L.cur.b - 0.05) { finish(); return; }
@@ -158,6 +197,23 @@ export default function Practice({ project, notes }) {
       if (next && near) s.missed = true;
     }
   }
+  // The next step of the lesson: steps whose hand has nothing to play in this part are passed over.
+  function advance() {
+    let p = part, k = gstep;
+    for (;;) {
+      k += 1;
+      if (k >= GUIDE.length) { k = 0; p += 1; }
+      if (p >= parts.length) { setResult({ finished: true }); track('lesson_finished'); return; }
+      const h = GUIDE[k].hand;
+      const a = parts[p].a, b = parts[p].b;
+      const has = (hh) => notes.some((n) => n.time >= a && n.time < b && (hh === 'right' ? n.midi >= SPLIT : n.midi < SPLIT));
+      if (h === 'none' || (h === 'both' ? has('right') && has('left') : has(h))) break;
+    }
+    setResult(null); setPart(p); setGstep(k);
+  }
+  const doneCount = Object.keys(prog).length;
+  const allCount = parts.length * GUIDE.length;
+
   const pressRef = useRef(press);
   pressRef.current = press;
 
@@ -197,7 +253,39 @@ export default function Practice({ project, notes }) {
 
   return (
     <div className="rounded-2xl border border-edge bg-panel shadow-card p-3">
-      <div className="flex flex-wrap items-center gap-2 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <div className="flex p-1 rounded-full bg-ink border border-edge">
+          <Pill on={guided} onClick={() => setGuided(true)}>Lesson</Pill>
+          <Pill on={!guided} onClick={() => setGuided(false)}>Free practice</Pill>
+        </div>
+        {guided && (
+          <div className="flex items-center gap-2 min-w-[140px] flex-1 max-w-xs">
+            <div className="h-2 flex-1 rounded-full bg-ink overflow-hidden"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${allCount ? Math.min(100, (doneCount / allCount) * 100) : 0}%` }} /></div>
+            <span className="font-mono text-xs text-muted">{allCount ? Math.min(100, Math.round((doneCount / allCount) * 100)) : 0}% learned</span>
+          </div>
+        )}
+      </div>
+
+      {guided && (
+        <div className="pb-3">
+          <div className="grid grid-cols-4 gap-1.5">
+            {GUIDE.map((st0, k) => {
+              const got = prog[`${part}:${st0.id}`];
+              return (
+                <button key={st0.id} onClick={() => setGstep(k)}
+                  className={`press rounded-xl border px-2 py-2 text-center ${k === gstep ? 'bg-amber text-white border-amber' : got != null ? 'border-emerald-500/60 text-emerald-600' : 'border-edge text-muted'}`}>
+                  <span className="block text-[11px] font-mono opacity-80">Step {k + 1}</span>
+                  <span className="block text-sm font-medium leading-tight">{st0.label}</span>
+                  <span className="block text-xs h-4">{got != null ? (st0.hand === 'none' ? '✓' : '★'.repeat(got) || '✓') : ''}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-sm mt-2.5">{g.tip}</p>
+        </div>
+      )}
+
+      <div className={`flex flex-wrap items-center gap-2 pb-3 ${guided ? 'hidden' : ''}`}>
         <div className="flex p-1 rounded-full bg-ink border border-edge">
           {[['right', 'Right hand'], ['left', 'Left hand'], ['both', 'Both']].map(([id, label]) => (
             <Pill key={id} on={hand === id} onClick={() => setHand(id)}>{label}</Pill>
@@ -216,10 +304,10 @@ export default function Practice({ project, notes }) {
 
       <div className="flex gap-1.5 overflow-x-auto pb-3">
         {parts.map((p, i) => (
-          <button key={i} onClick={() => setPart(i)}
+          <button key={i} onClick={() => { setPart(i); if (guided) setGstep(0); }}
             className={`press shrink-0 rounded-xl border px-3 py-1.5 text-xs font-mono
-              ${i === part ? 'bg-cream text-white border-cream' : (best[i] || 0) >= 80 ? 'border-emerald-500/60 text-emerald-600' : 'border-edge text-muted hover:text-cream'}`}>
-            Part {i + 1}{best[i] != null ? ` · ${best[i]}%` : ''}
+              ${i === part ? 'bg-cream text-white border-cream' : (guided ? GUIDE.every((x) => prog[`${i}:${x.id}`] != null) : (best[i] || 0) >= 80) ? 'border-emerald-500/60 text-emerald-600' : 'border-edge text-muted hover:text-cream'}`}>
+            Part {i + 1}{guided ? (GUIDE.every((x) => prog[`${i}:${x.id}`] != null) ? ' ✓' : '') : best[i] != null ? ` · ${best[i]}%` : ''}
           </button>
         ))}
       </div>
@@ -238,7 +326,30 @@ export default function Practice({ project, notes }) {
         {!running && (
           <div className="absolute inset-x-0 top-0 bottom-[90px] flex items-center justify-center bg-black/45 backdrop-blur-[2px] px-5">
             <div className="text-center text-white max-w-sm">
-              {result ? (
+              {result && result.finished ? (
+                <>
+                  <p className="font-display text-3xl">You learned the whole song</p>
+                  <p className="text-white/80 text-sm mt-2">Every part, both hands. Play it through in Free practice at full speed, or add another song.</p>
+                  <button onClick={() => { setGuided(false); setResult(null); }} className="press mt-4 rounded-full bg-amber px-6 py-2.5 text-sm font-medium">Free practice</button>
+                </>
+              ) : result && guided ? (
+                <>
+                  <p className="font-display text-4xl">{result.listen ? 'Got it?' : result.acc >= 80 ? ('★'.repeat(stars(result.acc)) + '☆'.repeat(3 - stars(result.acc))) : `${result.acc}%`}</p>
+                  <p className="text-white/80 text-sm mt-1">
+                    {result.listen ? 'Listen again, or try it yourself.' : result.acc >= 80
+                      ? `${result.acc}%. ${result.acc >= 98 ? 'Perfect.' : 'Well played.'} On to the next step.`
+                      : `${result.right} right, ${result.wrong} missed. You need 80% to move on: go again, slowly.`}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 mt-4">
+                    <button onClick={start} className="press rounded-full border border-white/40 px-5 py-2.5 text-sm font-medium">{result.listen ? 'Listen again' : 'Again'}</button>
+                    {(result.listen || result.acc >= 80) && (
+                      <button onClick={advance} className="press rounded-full bg-amber px-5 py-2.5 text-sm font-medium">
+                        {gstep + 1 < GUIDE.length ? `Next: ${GUIDE[gstep + 1].label}` : part + 1 < parts.length ? `Next: Part ${part + 2}` : 'Finish'}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : result ? (
                 <>
                   <p className="font-display text-4xl">{result.acc}%</p>
                   <p className="text-white/80 text-sm mt-1">
@@ -252,15 +363,18 @@ export default function Practice({ project, notes }) {
                     )}
                   </div>
                 </>
-              ) : total === 0 ? (
-                <p className="text-white/85 text-sm">This part has no notes for the {hand} hand. Pick another part or the other hand.</p>
+              ) : total === 0 && hand !== 'none' ? (
+                <>
+                  <p className="text-white/85 text-sm">This part has nothing for {hand === 'both' ? 'one of the hands' : `the ${hand} hand`}.</p>
+                  {guided && <button onClick={advance} className="press mt-4 rounded-full bg-amber px-6 py-2.5 text-sm font-medium">Skip this step</button>}
+                </>
               ) : (
                 <>
-                  <p className="font-display text-2xl">Part {part + 1} of {parts.length}</p>
+                  <p className="font-display text-2xl">{guided ? `Part ${part + 1} · ${g.label}` : `Part ${part + 1} of ${parts.length}`}</p>
                   <p className="text-white/80 text-sm mt-1">
-                    {total} {total === 1 ? 'step' : 'steps'}. Press the glowing keys{midiIn ? ` on your ${midiIn}` : ' on the keyboard below'}.
+                    {hand === 'none' ? 'Watch the notes fall and listen.' : `${total} ${total === 1 ? 'note' : 'notes'} to play. Press the glowing keys${midiIn ? ` on your ${midiIn}` : ' on the keyboard below'}.`}
                   </p>
-                  <button onClick={start} className="press mt-4 rounded-full bg-amber px-7 py-3 font-medium">Start</button>
+                  <button onClick={start} className="press mt-4 rounded-full bg-amber px-7 py-3 font-medium">{hand === 'none' ? 'Play it for me' : 'Start'}</button>
                 </>
               )}
             </div>
@@ -269,7 +383,7 @@ export default function Practice({ project, notes }) {
       </div>
       <p className="text-muted text-xs font-mono pt-3 text-center">
         {midiIn ? `Connected: ${midiIn}.` : 'Tap the keys on screen, press the space bar to play the glowing keys, or plug in a MIDI keyboard (Chrome or Edge).'}
-        {' '}Learn one part at a time: 80% or better turns it green.
+        {' '}Each part: listen, right hand, left hand, then together.
       </p>
     </div>
   );

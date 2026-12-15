@@ -1,7 +1,7 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Songkeys: learn any song on piano',
+  title: 'Playnotos: learn any song on piano',
   description: 'Pick a lesson or add a song you love. Falling keys that wait for you, one hand at a time, with sheet music.',
 
 };

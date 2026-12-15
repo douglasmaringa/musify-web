@@ -24,7 +24,7 @@ export default function ProjectView({ project, onBack }) {
   const { name, notes, duration, keyName, tempo, timeSig, chords, musicxml, jobId } = project;
   const stems = project.stems || [];
 
-  const [view, setView] = useState('keys');
+  const [view, setView] = useState('practice');   // the lesson comes first
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [loadingInstrument, setLoadingInstrument] = useState(false);
@@ -87,7 +87,7 @@ export default function ProjectView({ project, onBack }) {
   const hasVideo = !!project.hasVideo && !!serverAudio;
   const loopRef = useRef(null);
   loopRef.current = loop;
-  const openView = (id) => { setVisited((v) => (v[id] ? v : { ...v, [id]: true })); setView(id); };
+  const openView = (id) => { if (id === 'practice') pause(); setVisited((v) => (v[id] ? v : { ...v, [id]: true })); setView(id); };
 
   const rafRef = useRef(null);
   const barRef = useRef(null);
@@ -475,7 +475,7 @@ export default function ProjectView({ project, onBack }) {
         </div>
       )}
 
-      <div className="mb-3">
+      <div className={`mb-3 ${view === 'practice' ? 'hidden' : ''}`}>
         <p className="text-muted text-xs font-mono uppercase tracking-wider mb-2">Listen to</p>
         <div className="flex gap-1.5 flex-wrap">
           {sources.map((x) => (
@@ -488,7 +488,7 @@ export default function ProjectView({ project, onBack }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-4 mb-5 rounded-2xl border border-edge bg-panel shadow-card px-4 py-3">
+      <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-4 mb-5 rounded-2xl border border-edge bg-panel shadow-card px-4 py-3 ${view === 'practice' ? 'hidden' : ''}`}>
         <button onClick={() => skip(-10)} title="Back 10s" className="text-muted hover:text-cream transition-colors p-1.5 shrink-0">
           <Rewind />
         </button>
@@ -560,7 +560,7 @@ export default function ProjectView({ project, onBack }) {
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
       <div className="flex gap-1 p-1 rounded-full bg-panel border border-edge w-fit max-w-full overflow-x-auto">
-        {[['keys', 'Watch'], ['practice', 'Practise'], ['score', 'Sheet music'], ['roll', 'Piano roll'], ['chords', 'Chords & key']].map(([id, label]) => (
+        {[['practice', 'Lesson'], ['keys', 'Watch'], ['score', 'Sheet music'], ['roll', 'Piano roll'], ['chords', 'Chords & key']].map(([id, label]) => (
           <button key={id} onClick={() => openView(id)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap
               ${view === id ? 'bg-amber text-white' : 'text-muted hover:text-cream'}`}>
