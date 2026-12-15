@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 const MIN_MIDI = 21;   // A0
 const MAX_MIDI = 108;  // C8
 const LOOKAHEAD = 3.0; // seconds of notes visible above the keyboard
-const KEY_H = 90;      // keyboard height in px
+// Keyboard height in px: taller where fingers, not a mouse, do the playing.
+export const KEY_H = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 150 : 90;
 const SPLIT = 60;      // middle C: below = left hand (blue), above = right hand (green)
 
 const WHITE = new Set([0, 2, 4, 5, 7, 9, 11]);
@@ -346,14 +347,18 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels, ra
       if (hit !== null) onKeyRef.current(hit);
     }
     canvas.addEventListener('pointerdown', onDown);
+    // A finger held on a key must never open the phone's copy menu or select the page.
+    const quiet = (e) => { if (onKeyRef.current) e.preventDefault(); };
+    canvas.addEventListener('touchstart', quiet, { passive: false });
+    canvas.addEventListener('contextmenu', quiet);
 
     lastTRef.current = -1;   // force a first draw for this note set
     rafRef.current = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(rafRef.current); canvas.removeEventListener('pointerdown', onDown); };
+    return () => { cancelAnimationFrame(rafRef.current); canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('touchstart', quiet); canvas.removeEventListener('contextmenu', quiet); };
   }, [notes, timeRef, range?.[0], range?.[1]]);
 
   // a changed option shows at once, even while paused
   useEffect(() => { lastTRef.current = -1; }, [hands?.left, hands?.right, labels]);
 
-  return <canvas ref={canvasRef} className="w-full h-full block" style={onKey ? { touchAction: 'none' } : undefined} />;
+  return <canvas ref={canvasRef} className="w-full h-full block" style={onKey ? { touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' } : undefined} />;
 }

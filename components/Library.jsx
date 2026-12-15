@@ -20,7 +20,7 @@ export default function Library({ items, opening, onOpen }) {
     <section className="rise mt-10">
       <h2 className="font-display text-2xl">Start with a lesson</h2>
       <p className="text-muted text-sm font-mono mt-1 mb-5">Free · tap one to begin</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {items.map((j) => {
           const done = j.status === 'done';
           const failed = j.status === 'error';
@@ -29,7 +29,7 @@ export default function Library({ items, opening, onOpen }) {
               key={j.id}
               disabled={!done || !!opening}
               onClick={() => onOpen(j)}
-              className={`text-left rounded-2xl border border-edge bg-panel shadow-card px-5 py-4 flex items-center gap-4 lift press
+              className={`min-w-0 w-full text-left rounded-2xl border border-edge bg-panel shadow-card px-5 py-4 flex items-center gap-4 lift press
                 ${done ? 'hover:border-amber/40 cursor-pointer' : 'opacity-70 cursor-default'}`}
             >
               <div className="w-11 h-11 rounded-xl bg-ink border border-edge flex items-center justify-center shrink-0 text-amber">
@@ -37,7 +37,7 @@ export default function Library({ items, opening, onOpen }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-display text-lg leading-snug line-clamp-2">{j.title}</p>
-                <p className="text-muted text-xs font-mono mt-1 truncate">
+                <p className="text-muted text-xs font-mono mt-1 sm:truncate">
                   {done && `${j.level ? j.level + ' · ' : ''}${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}${j.tempo ? ` · ${j.tempo} BPM` : ''}`}
                   {failed && 'Could not be processed'}
                   {!done && !failed && `${WORKING[j.status] || 'Processing'}${['separating', 'transcribing'].includes(j.status) ? ` ${Math.round((j.progress || 0) * 100)}%` : '…'}`}

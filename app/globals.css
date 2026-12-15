@@ -46,3 +46,7 @@ body {
   .rise, .view-in, .chord-in, .pulse-dot, .shimmer { animation: none !important; }
   .lift:hover, .press:active { transform: none; }
 }
+
+/* Phones: the page never slides sideways, and a held finger never selects text or opens the copy menu on controls. */
+html, body { overflow-x: hidden; max-width: 100%; }
+button, canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import FallingKeys from './FallingKeys';
+import FallingKeys, { KEY_H } from './FallingKeys';
 import { getPiano, midiToName } from '../lib/piano';
 import { track } from '../lib/api';
 
@@ -86,7 +86,9 @@ export default function Practice({ project, notes }) {
     let lo = 60, hi = 72;
     if (use.length) { lo = Math.min(...use.map((n) => n.midi)); hi = Math.max(...use.map((n) => n.midi)); }
     lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12 - 1;
-    while (hi - lo < 23) { if (hi < 96) hi += 12; else lo -= 12; }
+    // On a phone one octave of wide keys beats two of narrow ones.
+    const span = typeof window !== 'undefined' && window.innerWidth < 640 ? 11 : 23;
+    while (hi - lo < span) { if (hi < 96) hi += 12; else lo -= 12; }
     return { partNotes: pn, steps: st, range: [Math.max(21, lo), Math.min(108, hi)] };
   }, [notes, part, hand, project.id]);
   const handNotes = (h) => notes.some((n) => n.time >= cur.a && n.time < cur.b && (h === 'right' ? n.midi >= SPLIT : n.midi < SPLIT));
@@ -258,7 +260,7 @@ export default function Practice({ project, notes }) {
   );
 
   return (
-    <div className="rounded-2xl border border-edge bg-panel shadow-card p-3">
+    <div className="rounded-2xl border border-edge bg-panel shadow-card p-2 sm:p-3 select-none" style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
         <div className="flex p-1 rounded-full bg-ink border border-edge">
           <Pill on={guided} onClick={() => setGuided(true)}>Lesson</Pill>
@@ -318,7 +320,7 @@ export default function Practice({ project, notes }) {
         ))}
       </div>
 
-      <div className="relative h-[58vh] min-h-[320px] max-h-[560px] w-full rounded-xl overflow-hidden bg-stage">
+      <div className="relative h-[72vh] sm:h-[58vh] min-h-[320px] max-h-[640px] sm:max-h-[560px] w-full rounded-xl overflow-hidden bg-stage">
         <FallingKeys notes={partNotes} timeRef={timeRef} playing={running} labels range={range}
           hands={{ left: true, right: true }} onKey={press} practiceRef={practiceRef} />
         {running && (
@@ -330,7 +332,7 @@ export default function Practice({ project, notes }) {
           </div>
         )}
         {!running && (
-          <div className="absolute inset-x-0 top-0 bottom-[90px] flex items-center justify-center bg-black/45 backdrop-blur-[2px] px-5">
+          <div className="absolute inset-x-0 top-0 flex items-center justify-center bg-black/45 backdrop-blur-[2px] px-5" style={{ bottom: KEY_H }}>
             <div className="text-center text-white max-w-sm">
               {result && result.finished ? (
                 <>
@@ -394,7 +396,7 @@ export default function Practice({ project, notes }) {
         )}
       </div>
       <p className="text-muted text-xs font-mono pt-3 text-center">
-        {midiIn ? `Connected: ${midiIn}.` : 'Tap the keys on screen, press the space bar to play the glowing keys, or plug in a MIDI keyboard (Chrome or Edge).'}
+        {midiIn ? `Connected: ${midiIn}.` : KEY_H > 90 ? 'Tap the glowing keys.' : 'Tap the keys on screen, press the space bar to play the glowing keys, or plug in a MIDI keyboard (Chrome or Edge).'}
         {' '}Each part: listen, right hand, left hand, then together.
       </p>
     </div>

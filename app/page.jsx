@@ -287,7 +287,7 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen max-w-5xl mx-auto px-6 py-12 md:py-16">
+    <main className="min-h-screen max-w-5xl mx-auto px-4 sm:px-6 py-8 md:py-16 overflow-x-hidden">
       <header className="rise mb-2">
         <button
           onClick={goHome}
