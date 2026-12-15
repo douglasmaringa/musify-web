@@ -8,7 +8,7 @@ import {
   newId, nameFromFile,
 } from '../lib/db';
 
-import { API, createJob, getJob, getLibrary } from '../lib/api';
+import { API, BRAND, createJob, getJob, getLibrary, getMe, track, startCheckout, restorePack, confirmPaid } from '../lib/api';
 
 const STAGE_LABEL = {
   uploading: 'Uploading',
@@ -37,6 +37,50 @@ export default function Home() {
   const [mode, setMode] = useState('auto');   // auto = full song, solo = piano only
   const [library, setLibrary] = useState(null);
   const [opening, setOpening] = useState(null);
+  const [me, setMe] = useState(null);              // uploads left, pack price
+  const [notice, setNotice] = useState('');
+  const [payBusy, setPayBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [showRestore, setShowRestore] = useState(false);
+
+  const loadMe = () => getMe().then((m) => m && setMe(m)).catch(() => {});
+
+  // First paint: who is here, where they came from, and whether they are returning from the payment page.
+  useEffect(() => {
+    track('visit');
+    const q = new URLSearchParams(window.location.search);
+    const paid = q.get('paid');
+    if (paid) {
+      confirmPaid(paid).then((r) => {
+        if (r && r.ok) { setMe(r); setNotice(`Thank you. ${r.pack_songs} songs were added: you have ${r.left} to use.`); setScreen('new'); }
+        else { setNotice('We could not confirm that payment yet. If you were charged, reload this page in a minute.'); loadMe(); }
+      }).catch(() => loadMe());
+      window.history.replaceState({}, '', window.location.pathname);
+    } else {
+      if (q.get('cancelled')) { track('checkout_cancelled'); window.history.replaceState({}, '', window.location.pathname); }
+      loadMe();
+    }
+  }, []);
+
+  async function buy() {
+    setPayBusy(true); setErrorMsg('');
+    try { const { url } = await startCheckout(); window.location.href = url; }
+    catch (e) { setNotice(e.message); setPayBusy(false); }
+  }
+
+  async function restore() {
+    setPayBusy(true);
+    try {
+      const r = await restorePack(email);
+      setMe(r);
+      setNotice(r.ok ? `Found your songs: you have ${r.left} to use.` : 'No purchase was found for that email. Use the one you typed on the payment page.');
+      track(r.ok ? 'restored' : 'restore_try');
+    } catch (e) { setNotice(e.message); }
+    setPayBusy(false);
+  }
+
+  const out = me && me.left <= 0;
+  const price = me ? `$${(me.pack_cents / 100).toFixed(2)}` : '';
 
   const inputRef = useRef(null);
   const elapsedTimer = useRef(null);
@@ -91,6 +135,7 @@ export default function Home() {
       await refresh();
       setActive(record);
       setScreen('project');
+      track('lesson_open');
     } catch (e) {
       setErrorMsg('Could not open that song. Check your connection and try again.');
     } finally {
@@ -112,6 +157,7 @@ export default function Home() {
 
   async function handleFile(file) {
     if (!file) return;
+    if (out) { track('paywall_view'); return; }
     setErrorMsg('');
     setFileName(file.name);
     setProgress(0);
@@ -130,7 +176,11 @@ export default function Home() {
       setActive(record);
       setStage('idle');
       setScreen('project');
+      track('song_ready');
+      loadMe();
     } catch (e) {
+      loadMe();
+      if (e.needsPack) { setStage('idle'); return; }
       setStage('error');
       setErrorMsg(e.message || 'Something went wrong');
     }
@@ -240,17 +290,26 @@ export default function Home() {
           className="flex items-center gap-3 text-amber text-xs font-mono uppercase tracking-[0.25em] mb-4 hover:text-amber transition-colors"
         >
           <span className="w-2 h-2 rounded-full bg-amber inline-block pulse-dot" />
-          Musify
+          {BRAND}
         </button>
         {screen !== 'project' && (
           <>
             <h1 className="font-display text-5xl md:text-6xl font-600 leading-[0.95] tracking-tight">
-              Song <span className="italic text-amber">to</span> Score
+              Learn <span className="italic text-amber">any song</span> on piano
             </h1>
             <p className="text-muted mt-4 max-w-xl text-[15px] leading-relaxed">
-              Upload any song or video. Musify isolates the piano from the mix and turns it into
-              falling keys, sheet music, MIDI and a chord chart, with every instrument available as its own track.
+              Pick a lesson or add a song you love. {BRAND} finds the piano in it and turns it into a lesson:
+              falling keys that wait for you, one hand at a time, part by part, with the sheet music beside it.
             </p>
+            {screen === 'home' && (
+              <div className="flex flex-wrap items-center gap-3 mt-6">
+                <button onClick={() => { track('add_song_click'); goNew(); }} className="press rounded-full bg-amber text-white font-medium px-6 py-3">
+                  Add your own song
+                </button>
+                {me && <span className="text-muted text-sm font-mono">{me.left > 0 ? `${me.left} ${me.left === 1 ? 'song' : 'songs'} left${me.bought ? '' : ' · free'}` : 'Lessons below are free'}</span>}
+              </div>
+            )}
+            {notice && <p className="mt-5 rounded-xl border border-amber/40 bg-amber/[0.07] px-4 py-3 text-sm max-w-xl">{notice}</p>}
           </>
         )}
       </header>
@@ -270,10 +329,35 @@ export default function Home() {
       {screen === 'new' && (
         <section className="mt-10">
           <button onClick={goHome} className="inline-flex items-center gap-2 text-muted hover:text-cream text-sm mb-6 transition-colors">
-            <BackIcon /> All projects
+            <BackIcon /> Home
           </button>
 
-          <div className="flex gap-1 mb-4 p-1 rounded-full bg-panel border border-edge w-fit max-w-full">
+          {out && !busy && (
+            <div className="rise mb-6 rounded-2xl border border-amber/50 bg-amber/[0.06] p-6 max-w-xl">
+              <p className="font-display text-2xl">Add {me.pack_songs} more songs for {price}</p>
+              <p className="text-muted text-sm mt-2 leading-relaxed">
+                You have used your free song. A song pack turns {me.pack_songs} more songs of your choice into lessons.
+                One payment, no subscription. The ready-made lessons stay free.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 mt-5">
+                <button onClick={buy} disabled={payBusy || !me.payments} className="press rounded-full bg-amber text-white font-medium px-6 py-3 disabled:opacity-60">
+                  {payBusy ? 'One moment…' : `Get ${me.pack_songs} songs · ${price}`}
+                </button>
+                <button onClick={() => setShowRestore((v) => !v)} className="text-muted hover:text-cream text-sm underline underline-offset-4">Already paid?</button>
+              </div>
+              {!me.payments && <p className="text-muted text-xs mt-3">Payments open soon.</p>}
+              {showRestore && (
+                <div className="flex flex-wrap gap-2 mt-4">
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email used when paying"
+                    className="flex-1 min-w-[200px] rounded-full border border-edge bg-panel px-4 py-2.5 text-sm" />
+                  <button onClick={restore} disabled={payBusy || !email.includes('@')} className="press rounded-full border border-edge px-5 py-2.5 text-sm disabled:opacity-60">Find my songs</button>
+                </div>
+              )}
+            </div>
+          )}
+          {me && !out && <p className="text-muted text-sm font-mono mb-4">{me.left} {me.left === 1 ? 'song' : 'songs'} left{me.bought ? '' : ' · your first song is free'}</p>}
+
+          <div className={`flex gap-1 mb-4 p-1 rounded-full bg-panel border border-edge w-fit max-w-full ${out && !busy ? 'hidden' : ''}`}>
             {[['auto', 'Full song', 'isolate the piano first'], ['solo', 'Solo piano', 'skip isolation, faster']].map(([id, label, hint]) => (
               <button key={id} disabled={busy} onClick={() => setMode(id)}
                 className={`px-4 py-2 rounded-full text-sm font-medium transition-colors disabled:opacity-60
@@ -288,7 +372,7 @@ export default function Home() {
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
             onClick={() => !busy && inputRef.current?.click()}
-            className={`rise cursor-pointer rounded-2xl border transition-all duration-300 px-8 py-16 text-center
+            className={`${out && !busy ? 'hidden ' : ''}rise cursor-pointer rounded-2xl border transition-all duration-300 px-8 py-16 text-center
               ${dragOver ? 'border-amber bg-amber/[0.06] scale-[1.01]' : 'border-dashed border-edge bg-panel hover:border-amber/50'}`}
           >
             <input ref={inputRef} type="file" accept="audio/*,video/*" className="hidden"
@@ -350,8 +434,8 @@ export default function Home() {
       )}
 
       <footer className="mt-16 pt-8 border-t border-edge/60 text-muted text-xs font-mono flex justify-between">
-        <span>Musify · v1</span>
-        <span>stem isolation · transcription · notation</span>
+        <span>{BRAND}</span>
+        <span>any song · falling keys · sheet music</span>
       </footer>
     </main>
   );

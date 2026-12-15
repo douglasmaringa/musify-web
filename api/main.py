@@ -18,10 +18,11 @@ from fastapi import APIRouter, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+import shop
 import store
 from store import JOBS, LIBRARY, LIBRARY_MAP
 
-BASE = "/" + os.environ.get("MUSIFY_BASE", "/musify").strip("/")
+BASE = "/" + os.environ.get("MUSIFY_BASE", "").strip("/")
 BASE = "" if BASE == "/" else BASE
 WEB = Path(os.environ.get("MUSIFY_WEB", "./web"))
 MAX_UPLOAD = int(os.environ.get("MUSIFY_MAX_UPLOAD_MB", "200")) * 1024 * 1024
@@ -86,7 +87,7 @@ def scan_library(redo: bool = False, only: str = "") -> int:
 PUBLIC_KEYS = ("id", "status", "progress", "error", "title", "mode", "created", "duration", "note_count", "key",
                "tempo", "time_signature", "chords", "measures", "beats", "has_score", "score_pages", "easy_pages", "easy_count",
                "stems", "has_video", "piano_share",
-               "transcribed_from", "kind", "notes_rescued", "warning", "seconds_taken", "library", "rev")
+               "transcribed_from", "kind", "notes_rescued", "warning", "seconds_taken", "library", "rev", "starter", "level")
 
 
 def public(job, with_detail=True):
@@ -112,7 +113,7 @@ def health():
     except Exception:
         worker = {"alive": False, "models": None}
     js = jobs_now()
-    return {"ok": True, "worker": worker,
+    return {"ok": True, "worker": worker, "payments": shop.payments(), "pack_cents": shop.PACK_CENTS,
             "queued": sum(1 for j in js if j["status"] == "queued"),
             "running": sum(1 for j in js if j["status"] not in ("queued",) + store.FINAL)}
 
@@ -120,7 +121,7 @@ def health():
 @api.get("/library")
 def library():
     items = [public(j, with_detail=j["status"] == "done") for j in jobs_now() if j.get("library")]
-    return sorted(items, key=lambda j: j["title"].lower())
+    return sorted(items, key=lambda j: (j.get("starter") or 99, j["title"].lower()))
 
 
 @api.post("/library/rescan")
@@ -133,7 +134,11 @@ def library_rescan(request: Request, redo: int = 0, only: str = ""):
 
 
 @api.post("/jobs")
-async def create_job(request: Request, file: UploadFile = File(...), mode: str = Form("auto")):
+async def create_job(request: Request, file: UploadFile = File(...), mode: str = Form("auto"), who: str = Form("")):
+    if not shop.WHO_RE.match(who):
+        return err("Please reload the page and try again.")
+    if shop.balance(who)["left"] <= 0:
+        return err("You have used your free song. Get a song pack to add more.", 402)
     ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
     now = time.time()
     hits = [t for t in recent_by_ip.get(ip, []) if now - t < 3600]
@@ -161,10 +166,14 @@ async def create_job(request: Request, file: UploadFile = File(...), mode: str =
     if size == 0:
         shutil.rmtree(d, ignore_errors=True)
         return err("That file is empty.")
+    if not shop.spend(who):
+        shutil.rmtree(d, ignore_errors=True)
+        return err("You have used your free song. Get a song pack to add more.", 402)
 
     title = re.sub(r"\.[^.]+$", "", os.path.basename(file.filename or "")).replace("_", " ").strip()[:120] or "Untitled"
     store.save({"id": job_id, "status": "queued", "progress": 0.0, "error": None, "title": title,
-                "mode": "solo" if mode == "solo" else "auto", "created": now, "input": name})
+                "mode": "solo" if mode == "solo" else "auto", "created": now, "input": name, "who": who})
+    shop.log(shop.EVENTS, {"who": who, "e": "upload"})
     recent_by_ip[ip] = hits + [now]
     _list_cache["at"] = 0.0
     return {"job_id": job_id}
@@ -175,7 +184,104 @@ def get_job(job_id: str):
     job = store.load(job_id)
     if not job:
         return err("This project is no longer on the server.", 404)
+    if job["status"] == "error" and job.get("who") and not job.get("refunded"):
+        # a song that could not be processed does not cost anything
+        job["refunded"] = True
+        store.save(job)
+        shop.refund(job["who"])
     return JSONResponse(public(job), headers={"Cache-Control": "no-store"})
+
+
+def origin_of(request: Request) -> str:
+    fixed = os.environ.get("PUBLIC_URL", "").strip()
+    if fixed:
+        return fixed
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return f"{proto}://{request.headers.get('host')}{BASE}"
+
+
+def client_ip(request: Request) -> str:
+    return (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+
+
+_rate: dict[str, list[float]] = {}
+
+
+def limited(request: Request, what: str, per_hour: int) -> bool:
+    key, now = f"{what}:{client_ip(request)}", time.time()
+    hits = [t for t in _rate.get(key, []) if now - t < 3600]
+    _rate[key] = hits + [now]
+    return len(hits) >= per_hour
+
+
+@api.get("/me")
+def me(who: str = ""):
+    if not shop.WHO_RE.match(who):
+        return err("Not available.", 404)
+    return JSONResponse(shop.balance(who), headers={"Cache-Control": "no-store"})
+
+
+@api.post("/event")
+async def event(request: Request):
+    try:
+        b = await request.json()
+    except Exception:
+        return err("Bad request.")
+    name, who = str(b.get("e", ""))[:30], str(b.get("who", ""))
+    if not re.match(r"^[a-z_]{2,30}$", name) or not shop.WHO_RE.match(who) or limited(request, "event", 900):
+        return {"ok": False}
+    row = {"who": who, "e": name}
+    if b.get("src"):
+        row["src"] = re.sub(r"[^A-Za-z0-9_.-]", "", str(b["src"]))[:60]
+    shop.log(shop.EVENTS, row)
+    return {"ok": True}
+
+
+@api.post("/checkout")
+async def checkout(request: Request):
+    b = await request.json()
+    who = str(b.get("who", ""))
+    if not shop.WHO_RE.match(who) or limited(request, "checkout", 20):
+        return err("Please try again later.", 429)
+    if shop.payments() == "off":
+        return err("Payments are not set up yet.", 503)
+    try:
+        url = shop.checkout(who, origin_of(request), str(b.get("src", "")))
+    except Exception as e:
+        print(f"checkout failed: {e!r}", flush=True)
+        return err("The payment page could not be opened. Please try again.", 502)
+    shop.log(shop.EVENTS, {"who": who, "e": "checkout_start"})
+    return {"url": url}
+
+
+@api.get("/confirm")
+def confirm(request: Request, session_id: str = "", who: str = ""):
+    if limited(request, "confirm", 60) or not shop.WHO_RE.match(who):
+        return err("Please try again later.", 429)
+    try:
+        r = shop.confirm(session_id, who)
+    except Exception as e:
+        print(f"confirm failed: {e!r}", flush=True)
+        return err("Could not check the payment. Please reload in a moment.", 502)
+    return {**r, **shop.balance(who)}
+
+
+@api.post("/restore")
+async def restore(request: Request):
+    b = await request.json()
+    who, email = str(b.get("who", "")), str(b.get("email", ""))[:200]
+    if not shop.WHO_RE.match(who) or "@" not in email or limited(request, "restore", 10):
+        return err("Please try again later.", 429)
+    return {"ok": shop.restore(email, who), **shop.balance(who)}
+
+
+@api.get("/stats")
+def stats(key: str = ""):
+    import hmac
+
+    if not hmac.compare_digest(key, shop.STATS_KEY.read_text(encoding="utf-8").strip()):
+        return err("Not available.", 404)
+    return shop.stats()
 
 
 def send(job_id, rel, media, filename=None):
@@ -233,7 +339,7 @@ def get_audio(job_id: str, name: str, download: int = 0):
     return send(job_id, f"stems/{stem}.mp3", "audio/mpeg", f"{stem}.mp3" if download else None)
 
 
-app = FastAPI(title="Musify", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Piano lessons", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(api)
 
 if os.environ.get("MUSIFY_DEV_CORS") == "1":
@@ -245,6 +351,17 @@ if os.environ.get("MUSIFY_DEV_CORS") == "1":
 @app.on_event("startup")
 def start():
     scan_library()
+
+    def starters():
+        try:
+            import starter
+
+            starter.build()
+            _list_cache["at"] = 0.0
+        except Exception as e:
+            print(f"starter lessons failed: {e!r}", flush=True)
+
+    threading.Thread(target=starters, daemon=True).start()
     if os.environ.get("MUSIFY_INLINE_WORKER") == "1":  # local development: one process does both
         import worker
 

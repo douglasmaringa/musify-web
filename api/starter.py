@@ -1,0 +1,97 @@
+"""The ready-made lessons every visitor gets: short arrangements of tunes that belong to everyone, written out here
+note by note, so nothing in them is a recording that belongs to someone else. Built once per version into ordinary
+finished jobs, so the app shows them exactly as it shows an uploaded song."""
+from __future__ import annotations
+
+import hashlib
+import time
+
+import numpy as np
+
+import store
+
+VERSION = 2
+NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def midi(name: str) -> int:
+    n = NOTE[name[0]] + (1 if "#" in name else 0) - (1 if "b" in name[1:] else 0)
+    return n + 12 * (int(name[-1]) + 1)
+
+
+def line(text: str, bpm: float, start: float = 0.0, vel: int = 80):
+    """'C4 D4:2 C3+G3:4 r:1' -> note events. A length is in beats; without one a token is one beat."""
+    out, t, beat = [], start, 60.0 / bpm
+    for tok in text.split():
+        if tok == "|":
+            continue
+        name, _, length = tok.partition(":")
+        d = float(length or 1) * beat
+        if name != "r":
+            for k in name.split("+"):
+                out.append({"midi_note": midi(k), "onset_time": round(t, 4), "offset_time": round(t + d * 0.92, 4), "velocity": vel})
+        t += d
+    return out
+
+
+TWINKLE_R = ("C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2 | G4 G4 F4 F4 | E4 E4 D4:2 | G4 G4 F4 F4 | E4 E4 D4:2 | "
+             "C4 C4 G4 G4 | A4 A4 G4:2 | F4 F4 E4 E4 | D4 D4 C4:2")
+TWINKLE_L = ("C3+G3:2 C3+G3:2 | F3+A3:2 C3+G3:2 | F3+A3:2 C3+G3:2 | G3+B3:2 C3+G3:2 | C3+G3:2 F3+A3:2 | C3+G3:2 G3+B3:2 | "
+             "C3+G3:2 F3+A3:2 | C3+G3:2 G3+B3:2 | C3+G3:2 C3+G3:2 | F3+A3:2 C3+G3:2 | F3+A3:2 C3+G3:2 | G3+B3:2 C3+G3:2")
+ODE_A = "E5 E5 F5 G5 | G5 F5 E5 D5 | C5 C5 D5 E5 | "
+ODE_R = (ODE_A + "E5:1.5 D5:.5 D5:2 | " + ODE_A + "D5:1.5 C5:.5 C5:2 | D5 D5 E5 C5 | D5 E5:.5 F5:.5 E5 C5 | "
+         "D5 E5:.5 F5:.5 E5 D5 | C5 D5 G4:2 | " + ODE_A + "D5:1.5 C5:.5 C5:2")
+ODE_LA = "C3+G3:4 | C3+G3:2 G2+D3:2 | C3+G3:4 | "
+ODE_L = (ODE_LA + "G2+D3:4 | " + ODE_LA + "G2+D3:2 C3+G3:2 | G2+D3:4 | G2+D3:2 C3+G3:2 | G2+D3:4 | C3+G3:2 G2+D3:2 | "
+         + ODE_LA + "G2+D3:2 C3+G3:2")
+ELISE_A = "E5:.5 D#5:.5 | E5:.5 D#5:.5 E5:.5 B4:.5 D5:.5 C5:.5 | A4:1 r:.5 C4:.5 E4:.5 A4:.5 | B4:1 r:.5 E4:.5 G#4:.5 B4:.5 | "
+ELISE_R = (ELISE_A + "C5:1 r:.5 E4:.5 " + ELISE_A.replace("G#4:.5 B4:.5 | ", "C5:.5 B4:.5 | ") + "A4:2")
+ELISE_LA = "r:1 | r:3 | A2:.5 E3:.5 A3:.5 r:1.5 | E2:.5 E3:.5 G#3:.5 r:1.5 | "
+ELISE_L = ELISE_LA + "A2:.5 E3:.5 A3:.5 r:.5 " + ELISE_LA + "A2:.5 E3:.5 A3:1"
+
+LESSONS = [
+    ("Twinkle, Twinkle, Little Star", "First lesson · very easy", 96, TWINKLE_R, TWINKLE_L),
+    ("Ode to Joy (Beethoven)", "Easy", 104, ODE_R, ODE_L),
+    ("Für Elise, opening (Beethoven)", "A step up", 120, ELISE_R, ELISE_L),
+]
+
+
+def tone(notes, sr=22050):
+    """A plain rendering of the notes, only so that the beat finder has something to listen to."""
+    end = max(n["offset_time"] for n in notes) + 1.0
+    out = np.zeros(int(end * sr), dtype=np.float32)
+    for n in notes:
+        f = 440.0 * 2 ** ((n["midi_note"] - 69) / 12)
+        t = np.arange(int(min(1.2, n["offset_time"] - n["onset_time"] + 0.4) * sr)) / sr
+        w = (np.sin(2 * np.pi * f * t) + 0.4 * np.sin(4 * np.pi * f * t)) * np.exp(-4 * t) * 0.2
+        i = int(n["onset_time"] * sr)
+        out[i:i + len(w)] += w[: len(out) - i]
+    return out
+
+
+def build():
+    import notation
+    import pipeline
+
+    for order, (title, level, bpm, right, left) in enumerate(LESSONS):
+        job_id = hashlib.md5(f"starter:{VERSION}:{title}".encode()).hexdigest()
+        if store.load(job_id):
+            continue
+        notes = sorted(line(right, bpm, 0.5, 84) + line(left, bpm, 0.5, 62), key=lambda n: (n["onset_time"], n["midi_note"]))
+        d = store.JOBS / job_id
+        d.mkdir(parents=True, exist_ok=True)
+        analysis = notation.analyze(notes, tone(notes), 22050, title)
+        pipeline.write_midi(notes, [], analysis["tempo"], d / "piano.mid")
+        summary = pipeline.write_notation(d, notes, analysis)
+        store.save({"id": job_id, "status": "done", "progress": 1.0, "error": None, "title": title, "mode": "solo",
+                    "created": time.time(), "library": True, "starter": order + 1, "level": level,
+                    "duration": round(max(n["offset_time"] for n in notes) + 1.0, 2), "note_count": len(notes),
+                    **summary, "stems": [], "has_video": False, "kind": "solo piano", "transcribed_from": "written",
+                    "warning": None, "rev": VERSION})
+    # lessons from an earlier version are let go
+    keep = {hashlib.md5(f"starter:{VERSION}:{t[0]}".encode()).hexdigest() for t in LESSONS}
+    for j in store.all_jobs():
+        if j.get("starter") and j["id"] not in keep:
+            j["library"] = False
+            j["created"] = 0
+            store.save(j)

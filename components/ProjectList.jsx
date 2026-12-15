@@ -26,7 +26,7 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
   if (projects === null) {
     return (
       <div className="rise mt-10 text-center py-20">
-        <p className="text-muted font-mono text-sm">Loading projects…</p>
+        <p className="text-muted font-mono text-sm">Loading your songs…</p>
       </div>
     );
   }
@@ -35,7 +35,7 @@ export default function ProjectList({ projects, onOpen, onNew, onDelete, onRenam
     <section className="rise mt-10" style={{ animationDelay: '0.06s' }}>
       <div className="flex items-end justify-between mb-6 flex-wrap gap-4">
         <div>
-          <h2 className="font-display text-2xl">Your projects</h2>
+          <h2 className="font-display text-2xl">Your songs</h2>
           <p className="text-muted text-sm font-mono mt-1">
             {projects.length === 0
               ? 'Nothing here yet'

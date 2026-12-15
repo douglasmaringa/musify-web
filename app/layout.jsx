@@ -1,9 +1,9 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Musify — Song to Score',
-  description: 'Upload any song or video: isolated piano, falling keys, sheet music and MIDI.',
-  robots: { index: false, follow: false },
+  title: 'Songkeys: learn any song on piano',
+  description: 'Pick a lesson or add a song you love. Falling keys that wait for you, one hand at a time, with sheet music.',
+
 };
 
 export const viewport = { width: 'device-width', initialScale: 1 };

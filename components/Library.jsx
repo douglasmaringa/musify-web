@@ -18,8 +18,8 @@ export default function Library({ items, opening, onOpen }) {
   if (!items || items.length === 0) return null;
   return (
     <section className="rise mt-10">
-      <h2 className="font-display text-2xl">Library</h2>
-      <p className="text-muted text-sm font-mono mt-1 mb-5">Ready-made songs · tap one to open it</p>
+      <h2 className="font-display text-2xl">Start with a lesson</h2>
+      <p className="text-muted text-sm font-mono mt-1 mb-5">Free · tap one, then choose Practise</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {items.map((j) => {
           const done = j.status === 'done';
@@ -38,7 +38,7 @@ export default function Library({ items, opening, onOpen }) {
               <div className="min-w-0 flex-1">
                 <p className="font-display text-lg leading-snug line-clamp-2">{j.title}</p>
                 <p className="text-muted text-xs font-mono mt-1 truncate">
-                  {done && `${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}${j.tempo ? ` · ${j.tempo} BPM` : ''}`}
+                  {done && `${j.level ? j.level + ' · ' : ''}${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}${j.tempo ? ` · ${j.tempo} BPM` : ''}`}
                   {failed && 'Could not be processed'}
                   {!done && !failed && `${WORKING[j.status] || 'Processing'}${['separating', 'transcribing'].includes(j.status) ? ` ${Math.round((j.progress || 0) * 100)}%` : '…'}`}
                 </p>

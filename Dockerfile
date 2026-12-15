@@ -7,7 +7,7 @@ COPY app ./app
 COPY components ./components
 COPY lib ./lib
 COPY next.config.js postcss.config.js tailwind.config.js ./
-ARG BASE=/musify
+ARG BASE=
 ENV NEXT_PUBLIC_BASE=$BASE NEXT_PUBLIC_PIANO_BASE=$BASE/salamander/ NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 # The sampled piano for "Synth piano", served from our own address so playback does not depend on another site.
@@ -27,7 +27,7 @@ RUN python -c "import imageio_ffmpeg,subprocess as s;e=imageio_ffmpeg.get_ffmpeg
  && python -c "import demucs.apply, demucs.pretrained, piano_transcription_inference, librosa, music21, pretty_midi; print('imports ok')"
 COPY api ./api
 COPY --from=web /web/out ./web
-ARG BASE=/musify
+ARG BASE=
 ENV MUSIFY_BASE=$BASE MUSIFY_DATA=/data MUSIFY_WEB=/srv/web
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

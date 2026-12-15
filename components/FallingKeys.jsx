@@ -73,8 +73,12 @@ function roundRect(ctx, x, y, w, h, r) {
  *   playing  bool (only used to decide whether to skip redraws)
  *   hands    { left, right } which hands to show (default both)
  *   labels   bool: write the note name on each falling note
+ *   onKey    (midi) => void: a key on the drawn keyboard was pressed (practice mode)
+ *   practiceRef  ref to { expect: Set<midi>, flash: Map<midi, {ok, at}>, ver } drawn on the keyboard
  */
-export default function FallingKeys({ notes, timeRef, playing, hands, labels, range }) {
+export default function FallingKeys({ notes, timeRef, playing, hands, labels, range, onKey, practiceRef }) {
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
   const canvasRef = useRef(null);
   const rafRef = useRef(0);
   const kbRef = useRef(null);      // offscreen prerendered keyboard
@@ -275,6 +279,31 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels, ra
         }
       }
 
+      // practice: the keys being waited for pulse, and each press flashes right or wrong
+      const pr = practiceRef && practiceRef.current;
+      if (pr) {
+        const pulse = 0.55 + 0.35 * Math.sin(performance.now() / 160);
+        for (const midi of pr.expect || []) {
+          const k = map.get(midi);
+          if (!k) continue;
+          ctx.fillStyle = `rgba(245,177,76,${pulse})`;
+          if (k.white) ctx.fillRect(k.x, kbTop, k.w - 1, KEY_H); else ctx.fillRect(k.x, kbTop, k.w, KEY_H * 0.62);
+          ctx.fillStyle = k.white ? '#1a1410' : '#fff';
+          ctx.font = '700 11px "Hanken Grotesk", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          if (k.w >= 12) ctx.fillText(NAMES[midi % 12], k.x + k.w / 2, kbTop + (k.white ? KEY_H - 10 : KEY_H * 0.62 - 8));
+        }
+        const t = performance.now();
+        for (const [midi, f] of pr.flash || []) {
+          const age = (t - f.at) / 380;
+          if (age > 1) { pr.flash.delete(midi); continue; }
+          const k = map.get(midi);
+          if (!k) continue;
+          ctx.fillStyle = f.ok ? `rgba(60,200,120,${0.85 * (1 - age)})` : `rgba(230,70,70,${0.85 * (1 - age)})`;
+          if (k.white) ctx.fillRect(k.x, kbTop, k.w - 1, KEY_H); else ctx.fillRect(k.x, kbTop, k.w, KEY_H * 0.62);
+        }
+      }
+
       // strike flashes
       for (const k of strikes) {
         const cx = k.x + k.w / 2;
@@ -292,19 +321,39 @@ export default function FallingKeys({ notes, timeRef, playing, hands, labels, ra
       if (!notes || notes.length === 0) return;
 
       const now = timeRef.current || 0;
-      // skip the whole draw when nothing moved (paused / idle)
-      if (now === lastTRef.current) return;
+      // skip the whole draw when nothing moved (paused / idle); a practice session always animates its keys
+      const pr = practiceRef && practiceRef.current;
+      const live = pr && ((pr.expect && pr.expect.size) || (pr.flash && pr.flash.size));
+      if (now === lastTRef.current && !live) return;
       lastTRef.current = now;
       draw(now);
     }
 
+    // Pressing a key on the drawn keyboard (black keys sit on top of white ones).
+    function onDown(e) {
+      if (!onKeyRef.current || !keyMapRef.current) return;
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const kbTop = r.height - KEY_H;
+      if (y < kbTop) return;
+      e.preventDefault();
+      let hit = null;
+      for (const [m, k] of keyMapRef.current.map) {
+        if (x < k.x || x > k.x + k.w) continue;
+        if (!k.white && y - kbTop <= KEY_H * 0.62) { hit = m; break; }
+        if (k.white && hit === null) hit = m;
+      }
+      if (hit !== null) onKeyRef.current(hit);
+    }
+    canvas.addEventListener('pointerdown', onDown);
+
     lastTRef.current = -1;   // force a first draw for this note set
     rafRef.current = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafRef.current);
+    return () => { cancelAnimationFrame(rafRef.current); canvas.removeEventListener('pointerdown', onDown); };
   }, [notes, timeRef, range?.[0], range?.[1]]);
 
   // a changed option shows at once, even while paused
   useEffect(() => { lastTRef.current = -1; }, [hands?.left, hands?.right, labels]);
 
-  return <canvas ref={canvasRef} className="w-full h-full block" />;
+  return <canvas ref={canvasRef} className="w-full h-full block" style={onKey ? { touchAction: 'none' } : undefined} />;
 }

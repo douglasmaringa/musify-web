@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 const ScoreViewer = dynamic(() => import('./ScoreViewer'), { ssr: false });
 import FallingKeys from './FallingKeys';
 import ScorePages from './ScorePages';
+import Practice from './Practice';
 import { getPiano, midiToName } from '../lib/piano';
 import { audioUrl, getJob, videoUrl, BASE } from '../lib/api';
 
@@ -408,7 +409,7 @@ export default function ProjectView({ project, onBack }) {
   return (
     <section className="rise mt-8">
       <button onClick={onBack} className="inline-flex items-center gap-2 text-muted hover:text-cream text-sm mb-6 transition-colors">
-        <BackIcon /> All projects
+        <BackIcon /> Home
       </button>
 
       <audio
@@ -559,7 +560,7 @@ export default function ProjectView({ project, onBack }) {
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
       <div className="flex gap-1 p-1 rounded-full bg-panel border border-edge w-fit max-w-full overflow-x-auto">
-        {[['keys', 'Falling keys'], ['roll', 'Piano roll'], ['score', 'Sheet music'], ['chords', 'Chords & key']].map(([id, label]) => (
+        {[['keys', 'Watch'], ['practice', 'Practise'], ['score', 'Sheet music'], ['roll', 'Piano roll'], ['chords', 'Chords & key']].map(([id, label]) => (
           <button key={id} onClick={() => openView(id)}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap
               ${view === id ? 'bg-amber text-white' : 'text-muted hover:text-cream'}`}>
@@ -579,6 +580,8 @@ export default function ProjectView({ project, onBack }) {
         </div>
       )}
       </div>
+
+      {view === 'practice' && <Practice project={project} notes={shown} />}
 
       {visited.keys && (
         <div className={`rounded-2xl border border-edge bg-panel shadow-card p-3 ${view === 'keys' ? 'view-in' : 'hidden'}`}>
