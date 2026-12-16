@@ -14,31 +14,33 @@ const WORKING = {
  * Songs kept on the server that anyone can open without uploading.
  * props: items (jobs from GET /library, or null while loading), opening (job id being opened), onOpen(job)
  */
-export default function Library({ items, opening, onOpen }) {
+export default function Library({ items, opening, onOpen, unlocked, onLocked, price }) {
   if (!items || items.length === 0) return null;
   return (
     <section className="rise mt-10">
       <h2 className="font-display text-3xl">Start with a lesson</h2>
-      <p className="text-muted text-sm mt-1 mb-5">Four songs, free. Tap one and play along.</p>
+      <p className="text-muted text-sm mt-1 mb-5">{items.filter((j) => !j.premium).length} songs free. Tap one and play along.</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {items.map((j) => {
           const done = j.status === 'done';
           const failed = j.status === 'error';
+          const locked = !!j.premium && !unlocked;
           return (
             <button
               key={j.id}
               disabled={!done || !!opening}
-              onClick={() => onOpen(j)}
+              onClick={() => (locked ? onLocked(j) : onOpen(j))}
               className={`min-w-0 w-full text-left rounded-2xl border border-edge bg-panel shadow-card px-5 py-4 flex items-center gap-4 lift press
                 ${done ? 'hover:border-amber/40 cursor-pointer' : 'opacity-70 cursor-default'}`}
             >
               <div className="w-11 h-11 rounded-xl bg-ink border border-edge flex items-center justify-center shrink-0 text-amber">
-                {opening === j.id ? <Spinner /> : <PlayIcon />}
+                {opening === j.id ? <Spinner /> : locked ? <LockIcon /> : <PlayIcon />}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-display text-lg leading-snug line-clamp-2">{j.title}</p>
                 {done && j.level && <span className="inline-block mt-1 mr-2 rounded-full bg-amber/10 text-amber text-[11px] font-medium px-2 py-0.5">{j.level}</span>}
-                {done && <span className="inline-block mt-1 rounded-full bg-emerald-500/10 text-emerald-700 text-[11px] font-medium px-2 py-0.5">Free</span>}
+                {done && !j.premium && <span className="inline-block mt-1 rounded-full bg-emerald-500/10 text-emerald-700 text-[11px] font-medium px-2 py-0.5">Free</span>}
+                {done && j.premium && <span className="inline-block mt-1 rounded-full bg-[#1c1a22] text-white text-[11px] font-medium px-2 py-0.5">{unlocked ? 'Yours' : `Song pack${price ? ' · ' + price : ''}`}</span>}
                 <p className="text-muted text-xs font-mono mt-1 sm:truncate">
                   {done && `${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}`}
                   {failed && 'Could not be processed'}
@@ -56,6 +58,7 @@ export default function Library({ items, opening, onOpen }) {
   );
 }
 
+function LockIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>; }
 function PlayIcon() { return <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>; }
 function Spinner() {
   return (

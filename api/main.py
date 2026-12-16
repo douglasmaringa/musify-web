@@ -87,7 +87,7 @@ def scan_library(redo: bool = False, only: str = "") -> int:
 PUBLIC_KEYS = ("id", "status", "progress", "error", "title", "mode", "created", "duration", "note_count", "key",
                "tempo", "time_signature", "chords", "measures", "beats", "has_score", "score_pages", "easy_pages", "easy_count",
                "stems", "has_video", "piano_share",
-               "transcribed_from", "kind", "notes_rescued", "warning", "seconds_taken", "library", "rev", "starter", "level")
+               "transcribed_from", "kind", "notes_rescued", "warning", "seconds_taken", "library", "rev", "starter", "level", "premium")
 
 
 def public(job, with_detail=True):

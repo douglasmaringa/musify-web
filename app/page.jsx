@@ -92,6 +92,8 @@ export default function Home() {
   const [reporting, setReporting] = useState(false);
   const [reportText, setReportText] = useState('');
   const [why, setWhy] = useState(false);
+  const [offer, setOffer] = useState(null);   // a song-pack lesson someone tapped
+  const [offerWhy, setOfferWhy] = useState(false);
   const elapsedTimer = useRef(null);
 
   const busy = STAGE_ORDER.includes(stage);
@@ -359,7 +361,8 @@ export default function Home() {
         )}
       </header>
 
-      {screen === 'home' && <Library items={library} opening={opening} onOpen={openLibrary} />}
+      {screen === 'home' && <Library items={library} opening={opening} onOpen={openLibrary} unlocked={!!(me && me.bought > 0)} price={price}
+        onLocked={(j) => { setOffer(j); setOfferWhy(false); track('paywall_view', { detail: 'library' }); }} />}
 
       {screen === 'home' && (
         <ProjectList
@@ -382,7 +385,7 @@ export default function Home() {
             </p>
           </div>
           <ul className="text-sm space-y-2.5">
-            {['Any song or video you upload becomes a step-by-step lesson', 'Sheet music and MIDI for every song, ready to download', 'Easy and full versions, slow practice and a wait-for-me mode', 'The ready-made lessons stay free for ever'].map((t) => (
+            {['Any song or video you upload becomes a step-by-step lesson', 'Sheet music and MIDI for every song, ready to download', 'Easy and full versions, slow practice and a wait-for-me mode', 'Extra ready-made lessons unlocked as well'].map((t) => (
               <li key={t} className="flex gap-2.5"><span className="text-emerald-600 font-bold">✓</span><span>{t}</span></li>
             ))}
             <li className="pt-2">
@@ -511,10 +514,46 @@ export default function Home() {
         </section>
       )}
 
-      {screen === 'new' && <Library items={library} opening={opening} onOpen={openLibrary} />}
+      {screen === 'new' && <Library items={library} opening={opening} onOpen={openLibrary} unlocked={!!(me && me.bought > 0)} price={price}
+        onLocked={(j) => { setOffer(j); setOfferWhy(false); track('paywall_view', { detail: 'library' }); }} />}
 
       {screen === 'project' && active && (
         <ProjectView project={active} onBack={goHome} />
+      )}
+
+      {offer && me && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setOffer(null)}>
+          <div className="rise w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-ink border border-edge p-6 sm:p-8 max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">Song pack · {price} once</p>
+            <h3 className="font-display text-3xl mt-2 leading-tight">Unlock “{offer.title}” and more</h3>
+            <ul className="text-sm space-y-2.5 mt-4">
+              {[`${(library || []).filter((j) => j.premium).length} extra ready-made lessons, open straight away`,
+                `${me.pack_songs} songs of your own turned into lessons: upload a file or record one`,
+                'Sheet music and MIDI for every song, to download and keep',
+                'One payment. No subscription, nothing to cancel'].map((t) => (
+                <li key={t} className="flex gap-2.5"><span className="text-emerald-600 font-bold">✓</span><span>{t}</span></li>
+              ))}
+            </ul>
+            <button onClick={() => { track('checkout_click', { detail: 'library' }); buy(); }} disabled={payBusy || !me.payments}
+              className="press w-full mt-6 rounded-full bg-amber text-white font-medium px-6 py-4 text-[17px] disabled:opacity-60">
+              {payBusy ? 'One moment…' : `Get the song pack · ${price}`}
+            </button>
+            <p className="text-muted text-xs text-center mt-2">Secure payment by Stripe. The free lessons stay free.</p>
+            {!offerWhy ? (
+              <button onClick={() => setOfferWhy(true)} className="block mx-auto mt-4 text-muted text-sm underline underline-offset-4">Not now</button>
+            ) : (
+              <div className="mt-5 pt-4 border-t border-edge">
+                <p className="text-sm font-medium mb-3">No problem. What stopped you? One tap helps us improve.</p>
+                <div className="flex flex-wrap gap-2">
+                  {[['price', 'The price'], ['lessons_enough', 'The free lessons are enough'], ['want_other_songs', 'I want different songs'], ['just_looking', 'Just looking']].map(([id, label]) => (
+                    <button key={id} onClick={() => { track('survey', { detail: id }); setOffer(null); setNotice('Thank you. The free lessons are yours to keep playing.'); }}
+                      className="press rounded-full border border-edge px-4 py-2 text-sm hover:border-amber/50">{label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       <footer className="mt-16 pt-8 border-t border-edge/60 text-muted text-xs font-mono flex justify-between">

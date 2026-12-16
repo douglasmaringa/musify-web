@@ -10,7 +10,7 @@ import numpy as np
 
 import store
 
-VERSION = 3
+VERSION = 4
 NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 
@@ -58,12 +58,46 @@ CANON_R = ("r:16 | F#5:2 E5:2 | D5:2 C#5:2 | B4:2 A4:2 | B4:2 C#5:2 | D5:2 C#5:2
            "F#4:.5 D4:.5 E4:.5 C#5:.5 D5:.5 F#5:.5 A5:.5 A4:.5 | B4:.5 G4:.5 A4:.5 F#4:.5 D4:.5 D5:.5 D5:.75 C#5:.25 | D5+F#5:4")
 CANON_L = CANON_BASS + CANON_BASS + CANON_BASS + CANON_ARP + "D3+A3:4"
 
+# More tunes that belong to everyone, in plain two-hand arrangements written for this app.
+JINGLE_A = "E4 E4 E4:2 | E4 E4 E4:2 | E4 G4 C4:1.5 D4:.5 | E4:4 | F4 F4 F4:1.5 F4:.5 | F4 E4 E4 E4:.5 E4:.5 | "
+JINGLE_R = JINGLE_A + "E4 D4 D4 E4 | D4:2 G4:2 | " + JINGLE_A + "G4 G4 F4 D4 | C4:4"
+JINGLE_LA = "C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | F3+A3:4 | C3+G3:4 | "
+JINGLE_L = JINGLE_LA + "G2+D3:4 | G2+D3:4 | " + JINGLE_LA + "G2+D3:4 | C3+G3:4"
+DECK_A = "G4:1.5 F4:.5 E4 D4 | C4 D4 E4 C4 | D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 | C4 B3 C4:2 | "
+DECK_R = (DECK_A + DECK_A + "D4:1.5 E4:.5 F4 D4 | E4:1.5 F4:.5 G4 D4 | E4:.5 F#4:.5 G4 A4:.5 B4:.5 C5 | B4 A4 G4:2 | "
+          "G4:1.5 F4:.5 E4 D4 | C4 D4 E4 C4 | A4:.5 A4:.5 A4:.5 A4:.5 G4:1.5 F4:.5 | E4 D4 C4:2")
+DECK_LA = "C3+G3:4 | C3+G3:4 | G2+D3:2 C3+G3:2 | G2+D3:2 C3+G3:2 | "
+DECK_L = (DECK_LA + DECK_LA + "G2+D3:4 | C3+G3:2 G2+D3:2 | C3+G3:2 D3+A3:2 | G2+D3:4 | "
+          "C3+G3:4 | C3+G3:4 | F3+A3:2 C3+G3:2 | G2+D3:2 C3+G3:2")
+JOY_R = ("C5:2 B4:1.5 A4:.5 | G4:3 F4 | E4:2 D4:2 | C4:3 G4 | A4:3 A4 | B4:3 B4 | C5:3 C5 | C5 B4 A4 G4 | "
+         "G4:1.5 F4:.5 E4 C5 | C5 B4 A4 G4 | G4:1.5 F4:.5 E4 E4 | E4 E4 E4 E4:.5 F4:.5 | G4:3 F4:.5 E4:.5 | "
+         "D4 D4 D4 D4:.5 E4:.5 | F4:3 E4:.5 D4:.5 | C4 C5:2 A4 | G4:1.5 F4:.5 E4 F4 | E4:2 D4:2 | C4:4")
+JOY_L = ("C3+G3:4 | C3+G3:4 | C3+G3:2 G2+D3:2 | C3+G3:4 | F3+A3:4 | G2+D3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | "
+         "C3+G3:4 | C3+G3:4 | C3+G3:4 | G2+D3:4 | G2+D3:4 | C3+G3:2 F3+A3:2 | C3+G3:4 | C3+G3:2 G2+D3:2 | C3+G3:4")
+SAINTS_R = ("r C4 E4 F4 | G4:4 | r C4 E4 F4 | G4:4 | r C4 E4 F4 | G4:2 E4:2 | C4:2 E4:2 | D4:4 | "
+            "r E4 E4 D4 | C4:3 C4 | E4:2 G4:2 | G4 F4:3 | r:2 E4 F4 | G4:2 E4:2 | C4:2 D4:2 | C4:4")
+SAINTS_L = ("C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | G2+D3:4 | "
+            "C3+G3:4 | C3+G3:4 | C3+G3:4 | F3+A3:4 | F3+A3:2 C3+G3:2 | C3+G3:4 | C3+G3:2 G2+D3:2 | C3+G3:4")
+
+# The last field marks a lesson that comes with the song pack; the others are free to everyone.
 LESSONS = [
-    ("Twinkle, Twinkle, Little Star", "First lesson · very easy", 96, TWINKLE_R, TWINKLE_L, (0, "major")),
-    ("Ode to Joy (Beethoven)", "Easy", 104, ODE_R, ODE_L, (0, "major")),
-    ("Canon in D (Pachelbel)", "Showcase · both hands", 66, CANON_R, CANON_L, (2, "major")),
-    ("Für Elise, opening (Beethoven)", "A step up", 120, ELISE_R, ELISE_L, (9, "minor")),
+    ("Twinkle, Twinkle, Little Star", "First lesson · very easy", 96, TWINKLE_R, TWINKLE_L, (0, "major"), False),
+    ("Jingle Bells", "Easy · Christmas", 112, JINGLE_R, JINGLE_L, (0, "major"), False),
+    ("Ode to Joy (Beethoven)", "Easy", 104, ODE_R, ODE_L, (0, "major"), False),
+    ("Canon in D (Pachelbel)", "Showcase · both hands", 66, CANON_R, CANON_L, (2, "major"), False),
+    ("Für Elise, opening (Beethoven)", "A step up", 120, ELISE_R, ELISE_L, (9, "minor"), False),
+    ("Joy to the World", "Christmas · both hands", 100, JOY_R, JOY_L, (0, "major"), True),
+    ("Deck the Halls", "Christmas · lively", 116, DECK_R, DECK_L, (0, "major"), True),
+    ("When the Saints Go Marching In", "Easy · swing along", 112, SAINTS_R, SAINTS_L, (0, "major"), True),
 ]
+
+
+# The first four lessons keep the address they were given in version 3, so progress people have saved still fits.
+FIRST = {"Twinkle, Twinkle, Little Star", "Ode to Joy (Beethoven)", "Canon in D (Pachelbel)", "Für Elise, opening (Beethoven)"}
+
+
+def lesson_id(title: str) -> str:
+    return hashlib.md5(f"starter:{3 if title in FIRST else VERSION}:{title}".encode()).hexdigest()
 
 
 def tone(notes, sr=22050):
@@ -83,9 +117,13 @@ def build():
     import notation
     import pipeline
 
-    for order, (title, level, bpm, right, left, key) in enumerate(LESSONS):
-        job_id = hashlib.md5(f"starter:{VERSION}:{title}".encode()).hexdigest()
-        if store.load(job_id):
+    for order, (title, level, bpm, right, left, key, premium) in enumerate(LESSONS):
+        job_id = lesson_id(title)
+        have = store.load(job_id)
+        if have:
+            if have.get("starter") != order + 1 or have.get("premium") != premium:
+                have["starter"], have["premium"] = order + 1, premium
+                store.save(have)
             continue
         notes = sorted(line(right, bpm, 0.5, 84) + line(left, bpm, 0.5, 62), key=lambda n: (n["onset_time"], n["midi_note"]))
         d = store.JOBS / job_id
@@ -94,12 +132,12 @@ def build():
         pipeline.write_midi(notes, [], analysis["tempo"], d / "piano.mid")
         summary = pipeline.write_notation(d, notes, analysis)
         store.save({"id": job_id, "status": "done", "progress": 1.0, "error": None, "title": title, "mode": "solo",
-                    "created": time.time(), "library": True, "starter": order + 1, "level": level,
+                    "created": time.time(), "library": True, "starter": order + 1, "level": level, "premium": premium,
                     "duration": round(max(n["offset_time"] for n in notes) + 1.0, 2), "note_count": len(notes),
                     **summary, "stems": [], "has_video": False, "kind": "solo piano", "transcribed_from": "written",
-                    "warning": None, "rev": VERSION})
+                    "warning": None, "rev": 3 if title in FIRST else VERSION})
     # lessons from an earlier version are let go
-    keep = {hashlib.md5(f"starter:{VERSION}:{t[0]}".encode()).hexdigest() for t in LESSONS}
+    keep = {lesson_id(t[0]) for t in LESSONS}
     for j in store.all_jobs():
         if j.get("starter") and j["id"] not in keep:
             j["library"] = False
