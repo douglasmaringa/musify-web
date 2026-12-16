@@ -359,8 +359,12 @@ export default function Practice({ project, notes }) {
               {result && result.finished ? (
                 <>
                   <p className="font-display text-3xl">You learned the whole song</p>
-                  <p className="text-white/80 text-sm mt-2">Every part, both hands. Play it through in Free practice at full speed, or add another song.</p>
-                  <button onClick={() => { setGuided(false); setResult(null); }} className="press mt-4 rounded-full bg-amber px-6 py-2.5 text-sm font-medium">Free practice</button>
+                  <p className="text-white/80 text-sm mt-2">Every part, both hands. Keep going while it is fresh: pick your next song.</p>
+                  <div className="flex flex-wrap justify-center gap-2 mt-4">
+                    <button onClick={() => window.dispatchEvent(new CustomEvent('playnotos:next', { detail: 'songs' }))} className="press rounded-full bg-amber px-6 py-2.5 text-sm font-medium">More songs</button>
+                    <button onClick={() => window.dispatchEvent(new CustomEvent('playnotos:next', { detail: 'own' }))} className="press rounded-full border border-white/40 px-5 py-2.5 text-sm font-medium">Learn a song I love</button>
+                    <button onClick={() => { setGuided(false); setResult(null); }} className="press rounded-full border border-white/40 px-5 py-2.5 text-sm font-medium">Free practice</button>
+                  </div>
                 </>
               ) : result && guided ? (
                 <>
@@ -373,6 +377,11 @@ export default function Practice({ project, notes }) {
                   {!result.listen && result.slips && result.slips.length > 0 && (
                     <p className="text-white/90 text-sm mt-2">
                       Watch {result.slips.length === 1 ? 'this note' : 'these notes'}: <b>{result.slips.join(', ')}</b>. {result.acc >= 80 ? 'Play it once more to make it clean, or move on.' : 'Look for where they sit on the keyboard before you start.'}
+                    </p>
+                  )}
+                  {!result.listen && result.acc >= 80 && gstep + 1 >= GUIDE.length && (
+                    <p className="text-white/90 text-sm mt-2">
+                      That part is yours. <button onClick={() => window.dispatchEvent(new CustomEvent('playnotos:next', { detail: 'own' }))} className="underline underline-offset-4 font-medium">Want to learn a song you love next?</button>
                     </p>
                   )}
                   {!result.listen && result.acc >= 98 && <p className="text-white/90 text-sm mt-2">Every note first time. Your {hand === 'both' ? 'hands are working together' : `${hand} hand knows this part`}.</p>}

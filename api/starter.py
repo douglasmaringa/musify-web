@@ -79,6 +79,40 @@ SAINTS_R = ("r C4 E4 F4 | G4:4 | r C4 E4 F4 | G4:4 | r C4 E4 F4 | G4:2 E4:2 | C4
 SAINTS_L = ("C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | C3+G3:4 | G2+D3:4 | "
             "C3+G3:4 | C3+G3:4 | C3+G3:4 | F3+A3:4 | F3+A3:2 C3+G3:2 | C3+G3:4 | C3+G3:2 G2+D3:2 | C3+G3:4")
 
+AULD_R = ("r:3 G3 | C4:1.5 C4:.5 C4 E4 | D4:1.5 C4:.5 D4 E4 | C4:1.5 C4:.5 E4 G4 | A4:3 A4 | G4:1.5 E4:.5 E4 C4 | "
+          "D4:1.5 C4:.5 D4 E4 | C4:1.5 A3:.5 A3 G3 | C4:3 A4 | G4:1.5 E4:.5 E4 C4 | D4:1.5 C4:.5 D4 A4 | "
+          "G4:1.5 E4:.5 E4 G4 | A4:3 A4 | G4:1.5 E4:.5 E4 C4 | D4:1.5 C4:.5 D4 E4 | C4:1.5 A3:.5 A3 G3 | C4:4")
+AULD_LA = "C3+G3:4 | G2+D3:4 | C3+G3:4 | F2+C3:4 | C3+G3:4 | G2+D3:4 | F2+C3:2 G2+D3:2 | C3+G3:4 | "
+AULD_L = "r:4 | " + AULD_LA + AULD_LA.rstrip(" |")
+SILENT_A = "G4:1.5 A4:.5 G4 | E4:3 | G4:1.5 A4:.5 G4 | E4:3 | D5:2 D5 | B4:3 | C5:2 C5 | G4:3 | "
+SILENT_B = "A4:2 A4 | C5:1.5 B4:.5 A4 | G4:1.5 A4:.5 G4 | E4:3 | "
+SILENT_R = SILENT_A + SILENT_B + SILENT_B + "D5:2 D5 | F5:1.5 D5:.5 B4 | C5:3 | E5:3 | C5 G4 E4 | G4:1.5 F4:.5 D4 | C4:3 | C4:3"
+SILENT_L = ("C3+G3:3 | C3+G3:3 | C3+G3:3 | C3+G3:3 | G2+D3:3 | G2+D3:3 | C3+G3:3 | C3+G3:3 | "
+            "F2+C3:3 | F2+C3:3 | C3+G3:3 | C3+G3:3 | F2+C3:3 | F2+C3:3 | C3+G3:3 | C3+G3:3 | "
+            "G2+D3:3 | G2+D3:3 | C3+G3:3 | C3+G3:3 | C3+G3:3 | G2+D3:3 | C3+G3:3 | C3+G3:3")
+GRACE_A = "C4:2 E4:.5 C4:.5 | E4:2 D4 | C4:2 A3 | G3:2 G3 | C4:2 E4:.5 C4:.5 | E4:2 D4 | "
+GRACE_R = "r:2 G3 | " + GRACE_A + "G4:3 | G4:2 E4 | G4:2 E4:.5 C4:.5 | E4:2 D4 | C4:2 A3 | G3:2 G3 | C4:2 E4:.5 C4:.5 | E4:2 D4 | C4:3 | C4:3"
+GRACE_L = ("r:3 | C3+G3:3 | C3+G3:3 | F2+C3:3 | C3+G3:3 | C3+G3:3 | G2+D3:3 | C3+G3:3 | C3+G3:3 | "
+           "C3+G3:3 | C3+G3:3 | F2+C3:3 | C3+G3:3 | C3+G3:3 | G2+D3:3 | C3+G3:3 | C3+G3:3")
+BIRTHDAY_R = ("r:2 G4:.75 G4:.25 | A4 G4 C5 | B4:2 G4:.75 G4:.25 | A4 G4 D5 | C5:2 G4:.75 G4:.25 | G5 E5 C5 | "
+              "B4 A4 F5:.75 F5:.25 | E5 C5 D5 | C5:3")
+BIRTHDAY_L = "r:3 | C3+G3:3 | G2+D3:3 | G2+D3:3 | C3+G3:3 | C3+G3:3 | F2+C3:3 | C3+G3:2 G2+D3:1 | C3+G3:3"
+
+
+def prelude():
+    """The opening of Bach's Prelude in C: each bar is one broken chord, played twice."""
+    bars = ["C4 E4 G4 C5 E5", "C4 D4 A4 D5 F5", "B3 D4 G4 D5 F5", "C4 E4 G4 C5 E5", "C4 E4 A4 E5 A5",
+            "C4 D4 F#4 A4 D5", "B3 D4 G4 D5 G5", "B3 C4 E4 G4 C5", "C4 E4 G4 C5 E5"]
+    right, left = [], []
+    for bar in bars:
+        a, b, c, d, e = bar.split()
+        right.append(" ".join([f"r:.5 {c}:.25 {d}:.25 {e}:.25 {c}:.25 {d}:.25 {e}:.25"] * 2))
+        left.append(" ".join([f"{a}:.25 {b}:1.75"] * 2))
+    return " | ".join(right) + " | E4+G4+C5:4", " | ".join(left) + " | C3+C4:4"
+
+
+PRELUDE_R, PRELUDE_L = prelude()
+
 # The last field marks a lesson that comes with the song pack; the others are free to everyone.
 LESSONS = [
     ("Twinkle, Twinkle, Little Star", "First lesson · very easy", 96, TWINKLE_R, TWINKLE_L, (0, "major"), False),
@@ -88,6 +122,11 @@ LESSONS = [
     ("Für Elise, opening (Beethoven)", "A step up", 120, ELISE_R, ELISE_L, (9, "minor"), False),
     ("Joy to the World", "Christmas · both hands", 100, JOY_R, JOY_L, (0, "major"), True),
     ("Deck the Halls", "Christmas · lively", 116, DECK_R, DECK_L, (0, "major"), True),
+    ("Happy Birthday", "Easy · for the next party", 100, BIRTHDAY_R, BIRTHDAY_L, (0, "major"), True),
+    ("Amazing Grace", "Easy · slow and beautiful", 84, GRACE_R, GRACE_L, (0, "major"), True),
+    ("Prelude in C, opening (Bach)", "Classic · flowing", 66, PRELUDE_R, PRELUDE_L, (0, "major"), True),
+    ("Silent Night", "Christmas · gentle", 92, SILENT_R, SILENT_L, (0, "major"), True),
+    ("Auld Lang Syne", "For New Year", 100, AULD_R, AULD_L, (0, "major"), True),
     ("When the Saints Go Marching In", "Easy · swing along", 112, SAINTS_R, SAINTS_L, (0, "major"), True),
 ]
 

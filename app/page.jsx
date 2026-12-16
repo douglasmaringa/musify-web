@@ -65,6 +65,17 @@ export default function Home() {
     }
   }, []);
 
+  // The lesson screen asks for "what next": more songs (the pack, unless it is already theirs) or their own song.
+  useEffect(() => {
+    const next = (e) => {
+      track('next_click', { detail: e.detail });
+      setActive(null); setScreen(e.detail === 'own' ? 'new' : 'home'); window.scrollTo(0, 0);
+      if (e.detail === 'songs' && !(meRef.current && meRef.current.bought > 0)) { setOffer({}); setOfferWhy(false); track('paywall_view', { detail: 'after_lesson' }); }
+    };
+    window.addEventListener('playnotos:next', next);
+    return () => window.removeEventListener('playnotos:next', next);
+  }, []);
+
   async function buy() {
     setPayBusy(true); setErrorMsg('');
     try { const { url } = await startCheckout(); window.location.href = url; }
@@ -83,6 +94,8 @@ export default function Home() {
   }
 
   const out = me && me.left <= 0;
+  const meRef = useRef(null);
+  meRef.current = me;
   const price = me ? `$${(me.pack_cents / 100).toFixed(2)}` : '';
 
   const inputRef = useRef(null);
@@ -362,7 +375,7 @@ export default function Home() {
       </header>
 
       {screen === 'home' && <Library items={library} opening={opening} onOpen={openLibrary} unlocked={!!(me && me.bought > 0)} price={price}
-        onLocked={(j) => { setOffer(j); setOfferWhy(false); track('paywall_view', { detail: 'library' }); }} />}
+        onLocked={(j) => { setOffer(j || {}); setOfferWhy(false); track('paywall_view', { detail: j ? 'library' : 'unlock_all' }); }} />}
 
       {screen === 'home' && (
         <ProjectList
@@ -515,7 +528,7 @@ export default function Home() {
       )}
 
       {screen === 'new' && <Library items={library} opening={opening} onOpen={openLibrary} unlocked={!!(me && me.bought > 0)} price={price}
-        onLocked={(j) => { setOffer(j); setOfferWhy(false); track('paywall_view', { detail: 'library' }); }} />}
+        onLocked={(j) => { setOffer(j || {}); setOfferWhy(false); track('paywall_view', { detail: j ? 'library' : 'unlock_all' }); }} />}
 
       {screen === 'project' && active && (
         <ProjectView project={active} onBack={goHome} />
@@ -525,9 +538,9 @@ export default function Home() {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setOffer(null)}>
           <div className="rise w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-ink border border-edge p-6 sm:p-8 max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">Song pack · {price} once</p>
-            <h3 className="font-display text-3xl mt-2 leading-tight">Unlock “{offer.title}” and more</h3>
+            <h3 className="font-display text-3xl mt-2 leading-tight">{offer.title ? `Unlock “${offer.title}” and more` : 'Unlock every song'}</h3>
             <ul className="text-sm space-y-2.5 mt-4">
-              {[`${(library || []).filter((j) => j.premium).length} extra ready-made lessons, open straight away`,
+              {[`${(library || []).filter((j) => j.premium).length} more songs taught step by step: carols, classics and party songs`,
                 `${me.pack_songs} songs of your own turned into lessons: upload a file or record one`,
                 'Sheet music and MIDI for every song, to download and keep',
                 'One payment. No subscription, nothing to cancel'].map((t) => (

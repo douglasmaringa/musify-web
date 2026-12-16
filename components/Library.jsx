@@ -16,12 +16,8 @@ const WORKING = {
  */
 export default function Library({ items, opening, onOpen, unlocked, onLocked, price }) {
   if (!items || items.length === 0) return null;
-  return (
-    <section className="rise mt-10">
-      <h2 className="font-display text-3xl">Start with a lesson</h2>
-      <p className="text-muted text-sm mt-1 mb-5">{items.filter((j) => !j.premium).length} songs free. Tap one and play along.</p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {items.map((j) => {
+  const pack = items.filter((j) => j.premium);
+  const card = (j) => {
           const done = j.status === 'done';
           const failed = j.status === 'error';
           const locked = !!j.premium && !unlocked;
@@ -52,8 +48,31 @@ export default function Library({ items, opening, onOpen, unlocked, onLocked, pr
               </div>
             </button>
           );
-        })}
+  };
+  return (
+    <section className="rise mt-10">
+      <h2 className="font-display text-3xl">Start with a lesson</h2>
+      <p className="text-muted text-sm mt-1 mb-5">{items.filter((j) => !j.premium).length} songs free. Tap one and play along.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {items.filter((j) => !j.premium).map((j) => card(j))}
       </div>
+      {pack.length > 0 && (
+        <div className="mt-8 rounded-3xl border border-edge bg-panel p-5 sm:p-7">
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+            <div>
+              <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">{unlocked ? 'Your song pack' : 'Song pack'}</p>
+              <h3 className="font-display text-2xl sm:text-3xl mt-1 leading-tight">{pack.length} more songs{unlocked ? ', all yours' : ', plus 5 of your own'}</h3>
+              {!unlocked && <p className="text-muted text-sm mt-1">Carols, classics and party songs, each taught step by step. One payment{price ? ` of ${price}` : ''}, no subscription.</p>}
+            </div>
+            {!unlocked && (
+              <button onClick={() => onLocked(null)} className="press rounded-full bg-amber text-white font-medium px-6 py-3 shrink-0">Unlock all{price ? ` · ${price}` : ''}</button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {pack.map((j) => card(j))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
