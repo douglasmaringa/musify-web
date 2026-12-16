@@ -173,6 +173,8 @@ export default function Practice({ project, notes }) {
       }
     } else setBest((b) => ({ ...b, [L.part]: Math.max(b[L.part] || 0, acc) }));
     track('practice_done');
+    // The first step played well is the first real win: the moment to show what else there is.
+    if (L.g && L.hand !== 'none' && acc >= 80) window.dispatchEvent(new CustomEvent('playnotos:won', { detail: 'step' }));
   }
 
   function frame(nowMs) {
@@ -243,8 +245,6 @@ export default function Practice({ project, notes }) {
       const has = (hh) => notes.some((n) => n.time >= a && n.time < b && (hh === 'right' ? n.midi >= SPLIT : n.midi < SPLIT));
       if (h === 'none' || (h === 'both' ? has('right') && has('left') : has(h))) break;
     }
-    // A whole part learned is the first real win: the moment to show what else there is.
-    if (p > part) window.dispatchEvent(new CustomEvent('playnotos:won', { detail: 'part' }));
     setResult(null); setPart(p); setGstep(k);
   }
   const doneCount = Object.keys(prog).length;

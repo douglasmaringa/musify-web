@@ -76,10 +76,10 @@ export default function Home() {
     // bought. A finished part prompts it once only; a finished song every time.
     const won = (e) => {
       if (meRef.current && meRef.current.bought > 0) return;
-      if (e.detail === 'part') {
-        try { if (localStorage.getItem('offer.part')) return; localStorage.setItem('offer.part', '1'); } catch { return; }
+      if (e.detail === 'step') {
+        try { if (localStorage.getItem('offer.step')) return; localStorage.setItem('offer.step', '1'); } catch { return; }
       }
-      setTimeout(() => { setOffer({ won: e.detail }); setOfferWhy(false); track('paywall_view', { detail: e.detail === 'song' ? 'lesson_finished' : 'part_finished' }); }, e.detail === 'song' ? 900 : 300);
+      setTimeout(() => { setOffer({ won: e.detail }); setOfferWhy(false); track('paywall_view', { detail: e.detail === 'song' ? 'lesson_finished' : 'step_finished' }); }, e.detail === 'song' ? 900 : 1600);
     };
     window.addEventListener('playnotos:next', next);
     window.addEventListener('playnotos:won', won);
@@ -302,6 +302,7 @@ export default function Home() {
   function goNew() {
     if (!busy) { setStage('idle'); setErrorMsg(''); setFileName(''); }
     setScreen('new');
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
   }
 
   function goHome() {
@@ -336,14 +337,25 @@ export default function Home() {
           <>
             <div className={screen === 'home' ? 'grid gap-8 md:grid-cols-[1.05fr_0.95fr] md:items-center' : ''}>
               <div>
-                <h1 className="font-display text-[44px] md:text-6xl font-600 leading-[0.98] tracking-tight">
-                  Upload <span className="italic text-amber">any piano song</span>. Learn to play it.
-                </h1>
-                <p className="text-muted mt-4 max-w-xl text-[15px] leading-relaxed">
-                  Give {BRAND} a song you love, as a file, a video or a recording from your phone. It listens to the piano
-                  and turns it into your own lesson: falling keys that wait for you, one hand at a time, with feedback
-                  after every try. No teacher, no sheet music needed.
-                </p>
+                {screen === 'home' ? (
+                  <>
+                    <h1 className="font-display text-[44px] md:text-6xl font-600 leading-[0.98] tracking-tight">
+                      Upload <span className="italic text-amber">any piano song</span>. Learn to play it.
+                    </h1>
+                    <p className="text-muted mt-4 max-w-xl text-[15px] leading-relaxed">
+                      Give {BRAND} a song you love, as a file, a video or a recording from your phone. It listens to the piano
+                      and turns it into your own lesson: falling keys that wait for you, one hand at a time, with feedback
+                      after every try. No teacher, no sheet music needed.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h1 className="font-display text-3xl sm:text-4xl font-600 leading-tight tracking-tight">Add your song</h1>
+                    <p className="text-muted mt-2 max-w-xl text-[15px] leading-relaxed">
+                      Choose a file or record the song, and it becomes your own piano lesson in a few minutes.
+                    </p>
+                  </>
+                )}
                 {screen === 'home' && (
                   <>
                     <div className="flex flex-wrap items-center gap-3 mt-6">
@@ -464,14 +476,23 @@ export default function Home() {
           )}
           {me && !out && <p className="text-muted text-sm font-mono mb-4">{me.bought ? 'Unlimited songs: everything is unlocked' : 'Your first song is free'}</p>}
 
-          <div className={`flex gap-1 mb-4 p-1 rounded-full bg-panel border border-edge w-fit max-w-full ${out && !busy ? 'hidden' : ''}`}>
-            {[['auto', 'Full song', 'isolate the piano first'], ['solo', 'Solo piano', 'skip isolation, faster']].map(([id, label, hint]) => (
-              <button key={id} disabled={busy} onClick={() => setMode(id)}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors disabled:opacity-60
-                  ${mode === id ? 'bg-amber text-white' : 'text-muted hover:text-cream'}`}>
-                {label}<span className={`hidden sm:inline font-normal ${mode === id ? 'text-white/80' : 'text-muted/70'}`}> · {hint}</span>
-              </button>
-            ))}
+          {!busy && !out && (
+            <div className="flex flex-wrap gap-3 mb-4">
+              <button onClick={() => { track('choose_file_click'); inputRef.current?.click(); }} className="press rounded-full bg-amber text-white font-medium px-7 py-3.5 text-[17px] shadow-card">Choose a file</button>
+              <button onClick={() => { track('record_click'); document.getElementById('recorder')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className="press rounded-full border border-edge bg-panel font-medium px-6 py-3.5">Record it instead</button>
+            </div>
+          )}
+          <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 ${out && !busy ? 'hidden' : ''}`}>
+            <span className="text-sm text-muted">What is in the song?</span>
+            <div className="flex gap-1 p-1 rounded-full bg-panel border border-edge w-fit max-w-full">
+              {[['auto', 'Piano with singing or a band'], ['solo', 'Piano on its own']].map(([id, label]) => (
+                <button key={id} disabled={busy} onClick={() => setMode(id)}
+                  className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors disabled:opacity-60
+                    ${mode === id ? 'bg-[#1c1a22] text-white' : 'text-muted hover:text-cream'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div
@@ -479,7 +500,7 @@ export default function Home() {
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
             onClick={() => !busy && inputRef.current?.click()}
-            className={`${out && !busy ? 'hidden ' : ''}rise cursor-pointer rounded-2xl border transition-all duration-300 px-8 py-16 text-center
+            className={`${out && !busy ? 'hidden ' : ''}rise cursor-pointer rounded-2xl border transition-all duration-300 px-6 py-8 sm:px-8 sm:py-14 text-center
               ${dragOver ? 'border-amber bg-amber/[0.06] scale-[1.01]' : 'border-dashed border-edge bg-panel hover:border-amber/50'}`}
           >
             <input ref={inputRef} type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.wma,.aiff,.aif,.amr,.caf,.mka,.ac3,.mp4,.m4v,.mov,.webm,.mkv,.avi,.wmv,.3gp,.flv,.mpg,.mpeg,.ts" className="hidden"
@@ -490,11 +511,21 @@ export default function Home() {
                 <path d="M4 18v1a2 2 0 002 2h12a2 2 0 002-2v-1" strokeLinecap="round" />
               </svg>
             </div>
-            <p className="font-display text-xl mb-1">{busy ? 'Working on it…' : mode === 'auto' ? 'Drop a song or video here' : 'Drop a piano recording here'}</p>
-            <p className={`text-muted text-sm ${busy ? "break-all" : ""}`}>{busy ? fileName : 'or tap to choose a file · any sound or video file works: MP3, M4A, WAV, FLAC, MP4, MOV, a voice memo, a screen recording · up to 200 MB, 12 minutes'}</p>
+            <p className="font-display text-xl mb-1">{busy ? 'Working on it…' : 'Tap here to choose a song or video'}</p>
+            <p className={`text-muted text-sm ${busy ? "break-all" : ""}`}>{busy ? fileName : 'Any sound or video file works: MP3, M4A, WAV, MP4, MOV, a voice memo, a screen recording. Up to 200 MB and 12 minutes.'}</p>
           </div>
 
-          {!busy && !out && <Recorder disabled={busy} onRecorded={handleFile} />}
+          {!busy && !out && <div id="recorder"><Recorder disabled={busy} onRecorded={handleFile} /></div>}
+          {!busy && !out && library && (
+            <div className="mt-6">
+              <p className="text-sm text-muted mb-2">No song on this device right now? Start with one of these, free:</p>
+              <div className="flex flex-wrap gap-2">
+                {library.filter((j) => j.status === 'done' && !j.premium).slice(0, 4).map((j) => (
+                  <button key={j.id} onClick={() => { track('fallback_lesson'); openLibrary(j); }} className="press rounded-full border border-edge bg-panel px-4 py-2 text-sm hover:border-amber/50">{j.title.replace(/ \(.*\)$/, '')}</button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {(busy || stage === 'error') && (
             <div className="rise mt-6 rounded-2xl border border-edge bg-panel p-6">
@@ -547,7 +578,7 @@ export default function Home() {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-6" onClick={() => setOffer(null)}>
           <div className="rise w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-ink border border-edge p-6 sm:p-8 max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">Everything, for good · {price} once</p>
-            <h3 className="font-display text-3xl mt-2 leading-tight">{offer.won === 'song' ? 'You learned the whole song. Keep going?' : offer.won === 'part' ? 'Nicely played. Want more songs?' : offer.title ? `Unlock “${offer.title}” and everything else` : 'Unlock everything, for good'}</h3>
+            <h3 className="font-display text-3xl mt-2 leading-tight">{offer.won === 'song' ? 'You learned the whole song. Keep going?' : offer.won === 'step' ? 'Nicely played. Want more songs?' : offer.title ? `Unlock “${offer.title}” and everything else` : 'Unlock everything, for good'}</h3>
             <ul className="text-sm space-y-2.5 mt-4">
               {[`${(library || []).filter((j) => j.premium).length} more songs taught step by step: carols, classics and party songs`,
                 'Unlimited songs of your own turned into lessons: upload a file or record one',
@@ -562,7 +593,7 @@ export default function Home() {
             </button>
             <p className="text-muted text-xs text-center mt-2">Secure payment by Stripe. The free lessons stay free.</p>
             {!offerWhy ? (
-              <button onClick={() => (offer.won === 'part' ? setOffer(null) : setOfferWhy(true))} className="block mx-auto mt-4 text-muted text-sm underline underline-offset-4">{offer.won === 'part' ? 'Keep playing' : 'Not now'}</button>
+              <button onClick={() => (offer.won === 'step' ? setOffer(null) : setOfferWhy(true))} className="block mx-auto mt-4 text-muted text-sm underline underline-offset-4">{offer.won === 'step' ? 'Keep playing' : 'Not now'}</button>
             ) : (
               <div className="mt-5 pt-4 border-t border-edge">
                 <p className="text-sm font-medium mb-3">No problem. What stopped you? One tap helps us improve.</p>
