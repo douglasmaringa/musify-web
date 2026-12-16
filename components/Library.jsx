@@ -36,7 +36,7 @@ export default function Library({ items, opening, onOpen, unlocked, onLocked, pr
                 <p className="font-display text-lg leading-snug line-clamp-2">{j.title}</p>
                 {done && j.level && <span className="inline-block mt-1 mr-2 rounded-full bg-amber/10 text-amber text-[11px] font-medium px-2 py-0.5">{j.level}</span>}
                 {done && !j.premium && <span className="inline-block mt-1 rounded-full bg-emerald-500/10 text-emerald-700 text-[11px] font-medium px-2 py-0.5">Free</span>}
-                {done && j.premium && <span className="inline-block mt-1 rounded-full bg-[#1c1a22] text-white text-[11px] font-medium px-2 py-0.5">{unlocked ? 'Yours' : `Song pack${price ? ' · ' + price : ''}`}</span>}
+                {done && j.premium && <span className="inline-block mt-1 rounded-full bg-[#1c1a22] text-white text-[11px] font-medium px-2 py-0.5">{unlocked ? 'Yours' : `Unlock${price ? ' · ' + price : ''}`}</span>}
                 <p className="text-muted text-xs font-mono mt-1 sm:truncate">
                   {done && `${fmtDur(j.duration || 0)} · ${j.note_count} notes${j.key ? ` · ${j.key}` : ''}`}
                   {failed && 'Could not be processed'}
@@ -60,9 +60,9 @@ export default function Library({ items, opening, onOpen, unlocked, onLocked, pr
         <div className="mt-8 rounded-3xl border border-edge bg-panel p-5 sm:p-7">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
             <div>
-              <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">{unlocked ? 'Your song pack' : 'Song pack'}</p>
-              <h3 className="font-display text-2xl sm:text-3xl mt-1 leading-tight">{pack.length} more songs{unlocked ? ', all yours' : ', plus 5 of your own'}</h3>
-              {!unlocked && <p className="text-muted text-sm mt-1">Carols, classics and party songs, each taught step by step. One payment{price ? ` of ${price}` : ''}, no subscription.</p>}
+              <p className="text-amber text-xs font-mono uppercase tracking-[0.2em]">{unlocked ? 'Unlocked' : 'Unlock everything'}</p>
+              <h3 className="font-display text-2xl sm:text-3xl mt-1 leading-tight">{pack.length} more songs{unlocked ? ', all yours' : ', plus unlimited songs of your own'}</h3>
+              {!unlocked && <p className="text-muted text-sm mt-1">Carols, classics and party songs, each taught step by step. One payment{price ? ` of ${price}` : ''}, yours for good.</p>}
             </div>
             {!unlocked && (
               <button onClick={() => onLocked(null)} className="press rounded-full bg-amber text-white font-medium px-6 py-3 shrink-0">Unlock all{price ? ` · ${price}` : ''}</button>

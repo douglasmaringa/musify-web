@@ -65,8 +65,10 @@ def _account(d: dict, who: str) -> dict:
 
 def balance(who: str) -> dict:
     a = _read().get(who) or {"used": 0, "bought": 0}
-    left = max(0, FREE_UPLOADS + a["bought"] - a["used"])
-    return {"left": left, "free": FREE_UPLOADS, "bought": a["bought"], "used": a["used"],
+    # One payment opens everything for good: every ready-made song and as many songs of their own as they like.
+    forever = a["bought"] > 0
+    left = 999 if forever else max(0, FREE_UPLOADS - a["used"])
+    return {"left": left, "free": FREE_UPLOADS, "bought": a["bought"], "used": a["used"], "forever": forever,
             "pack_songs": PACK_SONGS, "pack_cents": PACK_CENTS, "payments": payments() != "off"}
 
 
@@ -74,7 +76,7 @@ def spend(who: str) -> bool:
     with lock:
         d = _read()
         a = _account(d, who)
-        if FREE_UPLOADS + a["bought"] - a["used"] <= 0:
+        if a["bought"] <= 0 and FREE_UPLOADS - a["used"] <= 0:
             return False
         a["used"] += 1
         _write(d)
@@ -121,7 +123,7 @@ def checkout(who: str, origin: str, src: str) -> str:
         "line_items[0][quantity]": 1,
         "line_items[0][price_data][currency]": "usd",
         "line_items[0][price_data][unit_amount]": PACK_CENTS,
-        "line_items[0][price_data][product_data][name]": f"{PRODUCT}: {PACK_SONGS} songs",
+        "line_items[0][price_data][product_data][name]": f"{PRODUCT}: every song, for good",
         "metadata[app]": APP, "metadata[who]": who, "metadata[src]": src[:60],
         "payment_intent_data[statement_descriptor_suffix]": "PIANO",
         "customer_creation": "always",

@@ -233,12 +233,18 @@ export default function Practice({ project, notes }) {
     for (;;) {
       k += 1;
       if (k >= GUIDE.length) { k = 0; p += 1; }
-      if (p >= parts.length) { setResult({ finished: true }); track('lesson_finished'); return; }
+      if (p >= parts.length) {
+        setResult({ finished: true }); track('lesson_finished');
+        window.dispatchEvent(new CustomEvent('playnotos:won', { detail: 'song' }));
+        return;
+      }
       const h = GUIDE[k].hand;
       const a = parts[p].a, b = parts[p].b;
       const has = (hh) => notes.some((n) => n.time >= a && n.time < b && (hh === 'right' ? n.midi >= SPLIT : n.midi < SPLIT));
       if (h === 'none' || (h === 'both' ? has('right') && has('left') : has(h))) break;
     }
+    // A whole part learned is the first real win: the moment to show what else there is.
+    if (p > part) window.dispatchEvent(new CustomEvent('playnotos:won', { detail: 'part' }));
     setResult(null); setPart(p); setGstep(k);
   }
   const doneCount = Object.keys(prog).length;
