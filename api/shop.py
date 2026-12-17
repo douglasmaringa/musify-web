@@ -193,6 +193,7 @@ def stats() -> dict:
     counts: dict[str, set] = {}
     why: dict[str, int] = {}
     kinds: dict[str, int] = {}
+    seen: dict[str, dict] = {}   # per person: when they were here, where they came from, what they did
     problems: list = []
     splits: dict[str, dict[str, set]] = {"src": {}, "tz": {}, "dev": {}, "path": {}}
     by_src: dict[str, dict[str, set]] = {}
@@ -202,6 +203,9 @@ def stats() -> dict:
             if "tz" not in r and r["e"] not in ("paid", "upload", "checkout_start"):
                 continue
             who = r.get("who")
+            p = seen.setdefault(who, {"at": [], "src": r.get("src") or "direct", "did": set(), "tz": r.get("tz")})
+            p["at"].append(r.get("at") or 0)
+            p["did"].add(r["e"])
             counts.setdefault(r["e"], set()).add(who)
             if r["e"] == "upload_start":
                 ext = (r.get("detail") or "?").split(" ")[0]
@@ -227,9 +231,22 @@ def stats() -> dict:
         reports = [json.loads(line) for line in open(REPORTS, encoding="utf-8")][-100:]
     except FileNotFoundError:
         pass
+    # Someone came back if they were here again more than an hour after their first visit, or on another day.
+    back = {"people": 0, "another_day": 0, "from_the_ad": 0, "played_a_lesson": 0, "who": []}
+    for who, p in seen.items():
+        at = sorted(t for t in p["at"] if t)
+        if len(at) < 2 or at[-1] - at[0] < 3600:
+            continue
+        days = {time.strftime("%Y-%m-%d", time.gmtime(t)) for t in at}
+        back["people"] += 1
+        back["another_day"] += len(days) > 1
+        back["from_the_ad"] += str(p["src"]).startswith("fb-")
+        back["played_a_lesson"] += "practice_start" in p["did"]
+        back["who"].append({"source": p["src"], "time_zone": p["tz"], "days": len(days), "visits_apart_hours": round((at[-1] - at[0]) / 3600, 1),
+                            "did": sorted(p["did"])})
     top = lambda d: dict(sorted(((k, len(v)) for k, v in d.items()), key=lambda kv: -kv[1])[:15])
     return {"people": {k: len(v) for k, v in counts.items()},
             "by_source": {s: {k: len(v) for k, v in e.items()} for s, e in by_src.items()},
             "by_time_zone": top(splits["tz"]), "by_device": top(splits["dev"]), "by_page": top(splits["path"]),
-            "what_stopped_people": why, "upload_file_types": kinds, "upload_problems": problems[-50:], "reports": [{"at": r.get("at"), "text": r.get("text"), "path": r.get("path"), "dev": r.get("dev")} for r in reports],
+            "came_back": back, "what_stopped_people": why, "upload_file_types": kinds, "upload_problems": problems[-50:], "reports": [{"at": r.get("at"), "text": r.get("text"), "path": r.get("path"), "dev": r.get("dev")} for r in reports],
             "purchases": n, "revenue_cents": cents, "payments": payments()}
