@@ -359,17 +359,17 @@ export default function Home() {
                 {screen === 'home' && (
                   <>
                     <div className="flex flex-wrap items-center gap-3 mt-6">
-                      <button onClick={() => { track('add_song_click', { detail: 'hero' }); goNew(); }} className="press rounded-full bg-amber text-white font-medium px-7 py-3.5 text-[17px] shadow-card">
-                        Upload your song{me && !me.bought && me.left > 0 ? ' · free' : ''}
-                      </button>
                       {library && library.find((j) => j.status === 'done') && (
-                        <button onClick={() => { track('hero_start'); openLibrary(library.find((j) => j.status === 'done')); }} className="press rounded-full border border-edge bg-panel font-medium px-6 py-3.5">
-                          {opening ? 'Opening…' : 'Try a lesson first'}
+                        <button onClick={() => { track('hero_start'); openLibrary(library.find((j) => j.status === 'done')); }} className="press rounded-full bg-amber text-white font-medium px-7 py-3.5 text-[17px] shadow-card">
+                          {opening ? 'Opening…' : 'Try a lesson now'}
                         </button>
                       )}
+                      <button onClick={() => { track('add_song_click', { detail: 'hero' }); goNew(); }} className="press rounded-full border border-edge bg-panel font-medium px-6 py-3.5">
+                        Upload your song{me && !me.bought && me.left > 0 ? ' · free' : ''}
+                      </button>
                     </div>
                     <p className="text-muted text-sm mt-3">
-                      {me && me.bought ? 'Everything is unlocked: upload as many songs as you like' : 'Your first song is free · no account · works on phone, tablet and computer'}
+                      {me && me.bought ? 'Everything is unlocked: upload as many songs as you like' : 'Free to try · no account · works on phone, tablet and computer'}
                     </p>
                   </>
                 )}
